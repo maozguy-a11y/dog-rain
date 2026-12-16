@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="גשם?">
 <style>
   :root{--text:#fff;--ink:#14213d;--sky1:#334155;--sky2:#0f172a;--accent:#fff}
-  body.go{--sky1:#38bdf8;--sky2:#0e7490}
-  body.wait{--sky1:#f59e0b;--sky2:#9a3412}
+  body.go{--sky1:#0284c7;--sky2:#0c4a6e}      /* כהה מספיק לטקסט לבן קטן */
+  body.wait{--sky1:#c2410c;--sky2:#7c2d12}
   body.rain{--sky1:#4f6fd8;--sky2:#1e1b4b}
   *{box-sizing:border-box}
   body{margin:0;min-height:100vh;min-height:100dvh;color:var(--text);background:var(--sky2) linear-gradient(180deg,var(--sky1),var(--sky2)) fixed;
@@ -39,7 +39,8 @@
   .drop b{position:relative;font-weight:400}
   .slot.walk .drop{outline:2px solid #fff;outline-offset:-2px}
   .lbl{font-size:10px;margin-top:5px;direction:ltr;white-space:nowrap}
-  .legend{font-size:12px;margin-top:8px}
+  .legend{font-size:13px;margin-top:8px}
+  .legend,.meta,.lbl{text-shadow:0 1px 2px rgba(0,0,0,.35)}
   details{background:rgba(0,0,0,.24);border-radius:20px;padding:4px 14px}
   summary{min-height:42px;display:flex;align-items:center;justify-content:space-between;font-size:14px}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
@@ -51,15 +52,15 @@
   .breed svg{display:block;width:56px;height:56px;margin:0 auto 2px;overflow:visible}
   .breed[aria-pressed="true"]{background:#fff;color:var(--ink);font-weight:700}
   .photo{display:block;width:100%;text-align:center;margin-bottom:12px}
-  .locrow{display:flex;gap:8px}
-  .locrow .pill{flex:1}
+  h1 .pill{font-weight:600}
+  .meta:empty{display:none}
   .pill[aria-pressed="true"]{background:#fff;color:var(--ink);font-weight:700}
   #picker input{width:100%;font:inherit;font-size:16px;border:0;border-radius:14px;padding:12px 14px;color:var(--ink)}
   #results{display:flex;flex-direction:column;gap:6px;margin-top:8px}
   #results button{text-align:right}
   .actions{display:flex;gap:10px}
   .btn{flex:1;text-align:center;text-decoration:none;background:#fff;color:var(--ink);border:0;border-radius:16px;padding:14px;font-weight:700}
-  .meta{font-size:12px;text-align:center;line-height:1.5}
+  .meta{font-size:13px;text-align:center;line-height:1.5}
   .demo{background:#7f1d1d;border-radius:12px;padding:10px 12px;font-size:13px;display:none}
   .demo.on{display:block}
   [hidden]{display:none!important}
@@ -68,13 +69,11 @@
 </head>
 <body>
 <main>
-  <header><h1 id="place">📍 יקנעם המושבה</h1><button class="pill" id="refresh">↻ רענן</button></header>
-  <div class="locrow">
-    <button class="pill" id="loc" aria-pressed="false">🎯 לפי המיקום שלי</button>
-    <button class="pill" id="pick" aria-expanded="false">🏘️ בחירת יישוב</button>
-  </div>
+  <header><h1><button class="pill" id="pick" aria-expanded="false" aria-label="החלפת יישוב"><span id="place">📍 יקנעם המושבה</span> ▾</button></h1><button class="pill" id="refresh">↻ רענן</button></header>
   <div class="card" id="picker" hidden>
-    <input id="q" type="search" placeholder="הקלד שם יישוב" aria-label="חיפוש יישוב" autocomplete="off">
+    <button class="pill" id="loc" aria-pressed="false" style="width:100%">🎯 לפי המיקום שלי</button>
+    <div class="legend" style="margin:6px 0 12px">שולח ל-Open-Meteo מיקום בקירוב של כ-1 ק״מ.</div>
+    <input id="q" type="search" placeholder="או הקלד שם יישוב" aria-label="חיפוש יישוב" autocomplete="off">
     <div id="results"></div>
   </div>
   <div class="meta" id="locMsg"></div>
@@ -147,8 +146,7 @@
   function locUI(here, msg){
     $('place').textContent = '📍 ' + (here ? 'המיקום שלי' : chosen().name);
     $('loc').setAttribute('aria-pressed', String(useLoc));
-    $('locMsg').textContent = msg || (useLoc ? 'התחזית לפי המיקום שלך (בקירוב של כ-1 ק״מ).'
-      : '"לפי המיקום שלי" שולח ל-Open-Meteo מיקום בקירוב של כ-1 ק״מ.');
+    $('locMsg').textContent = msg || '';          // רק הודעות זמניות (מאתר… / שגיאה)
   }
   function getPoint(){
     var c = chosen(), fallback = { lat: c.lat, lon: c.lon, here: false };
@@ -178,7 +176,7 @@
 
   function fetchLive(point){
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + point.lat + '&longitude=' + point.lon +
-      '&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=12&timezone=Asia%2FJerusalem';
+      '&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=12&daily=sunrise,sunset&forecast_days=2&timezone=Asia%2FJerusalem';
     var ctrl = new AbortController();
     var timer = setTimeout(function(){ ctrl.abort(); }, 10000);
     return fetch(url, {signal: ctrl.signal}).then(function(r){
@@ -192,8 +190,29 @@
       var slots = m.time.map(function(t, i){
         return { start: Date.parse(t + 'Z') - off, mm: m.precipitation[i] || 0 };
       });
-      return { slots: slots, demo: false, here: point.here };
+      var dl = j.daily, toMs = function(t){ return Date.parse(t + 'Z') - off; };
+      var sun = dl && dl.sunrise && dl.sunset ? { rise: dl.sunrise.map(toMs), set: dl.sunset.map(toMs) } : null;
+      return { slots: slots, sun: sun, demo: false, here: point.here };
     });
+  }
+
+  // ---- שמיים לפי השעה: זריחה / יום / שקיעה / לילה ----
+  // תצוגה מקדימה בלבד: ?sky=sunrise|day|sunset|night
+  var SKY = new URLSearchParams(location.search).get('sky');
+  function skyPhase(data){
+    if (/^(sunrise|day|sunset|night)$/.test(SKY || '')) return SKY;
+    var now = Date.now(), W = 45 * 60000, sun = data && data.sun;
+    if (!sun || !sun.rise.length) {            // בלי נתונים: הערכה גסה, 06:00 עד 17:00
+      var d = new Date(); d.setHours(6, 0, 0, 0); var r = d.getTime(); d.setHours(17, 0, 0, 0);
+      sun = { rise: [r], set: [d.getTime()] };
+    }
+    for (var i = 0; i < sun.rise.length; i++) {
+      var rise = sun.rise[i], set = sun.set[i];
+      if (Math.abs(now - rise) <= W) return 'sunrise';
+      if (Math.abs(now - set) <= W) return 'sunset';
+      if (now > rise && now < set) return 'day';
+    }
+    return 'night';
   }
 
   // תצוגה מקדימה בלבד: ?demo=go|wait|rain|error
@@ -293,9 +312,20 @@
   var photo = null;
   try { photo = localStorage.getItem(PHOTO_KEY); } catch(e){}
 
+  // השמש או הירח מאחורי הכלב
+  function celestial(phase){
+    if (phase === 'night') return '<defs><mask id="moonCut"><rect width="200" height="200" fill="#fff"/>' + circ(188,14,14,'#000') + '</mask></defs>' +
+      '<circle cx="178" cy="22" r="17" fill="#f8fafc" mask="url(#moonCut)"/>' +
+      circ(146,10,2,'#fff') + circ(196,52,1.6,'#fff') + circ(158,40,1.3,'#fff') + circ(24,26,1.6,'#fff') + circ(40,8,1.2,'#fff');
+    if (phase === 'sunrise') return circ(184,66,26,'rgba(254,215,170,.45)') + circ(184,66,16,'#fb923c');   // נמוכה מימין
+    if (phase === 'sunset')  return circ(16,66,26,'rgba(253,164,175,.45)') + circ(16,66,16,'#f97316');    // נמוכה משמאל
+    return circ(180,20,26,'rgba(254,240,138,.4)') + circ(180,20,17,'#fde047');                           // צהריים: גבוהה
+  }
+  // מאחורי הכלב: שמש או ירח (כשלא יורד גשם)
+  function sky(kind){ return kind === 'go' || kind === 'wait' ? celestial(skyNow) : ''; }
+  // לפני הכלב: מטרייה או ענן
   function weather(kind){
     if (kind === 'rain') return '<path d="M28 40Q100-50 172 40q-18-12-36 0q-18-12-36 0q-18-12-36 0q-18-12-36 0z" fill="#facc15"/><path d="M14 80l-5 14M188 84l-5 14M24 130l-5 14M180 138l-5 14" stroke="#bfdbfe" stroke-width="5" stroke-linecap="round"/>';
-    if (kind === 'go') return circ(180,20,17,'#fde047');
     if (kind === 'wait') return '<g fill="#fff">' + circ(166,18,13,'#fff') + circ(183,20,16,'#fff') + '<rect x="154" y="18" width="44" height="17" rx="8"/></g>';
     return '';
   }
@@ -317,10 +347,10 @@
   }
   function svg(inner){ return '<svg viewBox="0 0 200 200" aria-hidden="true">' + inner + '</svg>'; }
   function dogSVG(kind){
-    if (photo) return svg('<defs><clipPath id="pc"><circle cx="100" cy="110" r="78"/></clipPath></defs>' +
+    if (photo) return svg(sky(kind) + '<defs><clipPath id="pc"><circle cx="100" cy="110" r="78"/></clipPath></defs>' +
       '<image href="' + photo + '" x="22" y="32" width="156" height="156" preserveAspectRatio="xMidYMid slice" clip-path="url(#pc)"/>' +
       '<circle cx="100" cy="110" r="78" fill="none" stroke="#fff" stroke-width="6"/>' + weather(kind));
-    return svg(face(BREEDS[settings.breed] || BREEDS.mix, kind) + weather(kind));
+    return svg(sky(kind) + face(BREEDS[settings.breed] || BREEDS.mix, kind) + weather(kind));
   }
 
   var LINES = {
@@ -329,9 +359,12 @@
     rain: ['אני לא יוצא בזה', 'ריח של כלב רטוב? לא תודה', 'הספה ואני מסודרים'],
     none: ['האף שלי לא קולט כרגע']
   };
-  var lineIdx = 0, shownKind = null;
+  var lineIdx = 0, shownKind = null, shownSky = null, skyNow = 'day';
   function showDog(kind){
-    if (kind !== shownKind) { shownKind = kind; lineIdx = 0; $('dog').innerHTML = dogSVG(kind); }
+    if (kind !== shownKind || skyNow !== shownSky) {
+      if (kind !== shownKind) lineIdx = 0;
+      shownKind = kind; shownSky = skyNow; $('dog').innerHTML = dogSVG(kind);
+    }
     $('say').textContent = LINES[kind][lineIdx % LINES[kind].length];
   }
 
@@ -361,6 +394,7 @@
     if (!lastData) return;
     var r = analyze(lastData);
     document.body.className = r.kind;
+    skyNow = skyPhase(lastData);
     showDog(r.kind);
     $('answer').textContent = r.answer;
     $('detail').textContent = r.detail;
@@ -374,6 +408,9 @@
     r.slots.forEach(function(s, i){
       var col = document.createElement('div'); col.className = 'slot' + (i < need ? ' walk' : '');
       var box = document.createElement('div'); box.className = 'drop';
+      // ככל שרחוק יותר, פחות ודאי: דוהה בהדרגה עד 40% אחרי שעתיים
+      var ahead = Math.max(0, (s.start - Date.now()) / 60000);
+      box.style.opacity = Math.max(0.4, 1 - ahead / 200).toFixed(2);
       if (r.wet[i]) {
         var fill = document.createElement('i');
         fill.style.height = Math.min(100, 30 + (s.mm / 1.5) * 70) + '%';
