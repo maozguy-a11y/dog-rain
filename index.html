@@ -13,6 +13,8 @@
 <script>
   // גובה המסך האמיתי. באפליקציה ממסך הבית האייפון מדווח גובה גדול מהנראה, והדף גולל ומסתיר את החלק העליון
   (function(){
+    // באפליקציה ממסך הבית: הדף מקובע למסך ולא יכול לזוז או לגלול כולו
+    if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('standalone');
     var set = function(){ document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px'); };
     set(); addEventListener('resize', set); addEventListener('orientationchange', function(){ setTimeout(set, 300); });
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -34,6 +36,9 @@
   /* השטח הפנוי מתחלק: הכלב והתשובה מתמרכזים, במקום פס ריק למטה. svh = בלי הסרגלים של ספארי */
   body{display:flex;flex-direction:column;min-height:100svh;min-height:var(--app-h,100svh)}
   html{overscroll-behavior:none}
+  /* ממסך הבית: הגוף ממלא בדיוק את המסך (position:fixed), בלי תלות במדידת גובה. אם התוכן ארוך (הגדרות) הוא נגלל בפנים */
+  html.standalone,html.standalone body{height:100%;overflow:hidden}
+  html.standalone body{position:fixed;inset:0;min-height:0;overflow-y:auto;overscroll-behavior:none;-webkit-overflow-scrolling:touch}
   header{display:flex;justify-content:space-between;align-items:center;font-size:14px}
   h1{font-size:14px;font-weight:600;margin:0}
   button,summary,.link{font:inherit;color:inherit;cursor:pointer}
@@ -42,8 +47,10 @@
   .status.stale{opacity:.45}                            /* תשובה ישנה בזמן רענון אחרי חזרה לאפליקציה */
   .retry{display:block;margin:12px auto 0;background:#fff;color:var(--ink);border:0;border-radius:14px;min-height:48px;padding:10px 28px;font-weight:700;font-size:17px}
   .walks{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;flex:1}
-  #legend{text-align:start;font-size:12px;margin-top:10px;line-height:1.6}
-  #legend{display:flex;flex-wrap:wrap;gap:2px 14px}   /* פריטים מופרדים ברווח, בלי נקודות בתחילת או בסוף שורה */
+  #legend{text-align:center;font-size:12px;margin-top:10px;line-height:1.6}
+  /* שתי שורות ממורכזות: סוגי הגשם, ואז המסגרות */
+  #legend .lrow{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}
+  #legend span{white-space:nowrap}
   .walks .chip{padding:8px 0;min-width:0}
   .quick{display:flex;gap:6px;align-items:center}
   .gear{padding:8px 10px;font-size:17px}
@@ -116,7 +123,7 @@
   .demo.on{display:block}
   [hidden]{display:none!important}
   /* מסכים נמוכים (אייפון SE, ספארי עם סרגלים): הכול נשאר במסך אחד */
-  @media (max-height:660px){
+  @media (max-height:700px){
     #dog{height:clamp(100px,19svh,150px)}
     .answer{font-size:36px;margin:4px 0 0}
     .detail{font-size:15px}
@@ -776,10 +783,11 @@
     });
     var radarEnd = 0;
     r.slots.forEach(function(s){ if (s.src === 'radar') radarEnd = s.start + 15 * 60000; });
-    var items = ['🐾 יבש', '💧 טפטוף', '💧💧💧 חזק', 'מסגרת = הטיול'];
-    if (!lastData.demo) items.push(radarEnd ? 'מקווקו = תחזית' : 'הכול לפי תחזית');
-    // כל פריט לא נשבר; המפריד צמוד לפריט שאחריו, כך שאין "·" מיותם בסוף שורה
-    $('legend').innerHTML = items.map(function(x, i){ return '<span>' + x + '</span>'; }).join(' ');
+    // שורה 1: סוגי הגשם. שורה 2: מה המסגרות אומרות
+    var rain = ['🐾 יבש', '💧 טפטוף', '💧💧💧 חזק'], frames = ['מסגרת = הטיול'];
+    if (!lastData.demo) frames.push(radarEnd ? 'מקווקו = תחזית' : 'הכול לפי תחזית');
+    var row = function(a){ return '<div class="lrow">' + a.map(function(x){ return '<span>' + x + '</span>'; }).join('') + '</div>'; };
+    $('legend').innerHTML = row(rain) + row(frames);
   }
 
   function radarLine(d){
