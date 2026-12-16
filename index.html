@@ -14,8 +14,15 @@
   // גובה המסך האמיתי. באפליקציה ממסך הבית האייפון מדווח גובה גדול מהנראה, והדף גולל ומסתיר את החלק העליון
   (function(){
     // באפליקציה ממסך הבית: הדף מקובע למסך ולא יכול לזוז או לגלול כולו
-    if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('standalone');
-    var set = function(){ document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px'); };
+    var app = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    if (app) document.documentElement.classList.add('standalone');
+    // ממסך הבית עם שורת מצב שקופה, האייפון נותן לדף גובה קצר בגובה שורת המצב אבל מצייר מלמעלה:
+    // הכול נראה גבוה מדי ונשאר פס ריק למטה. לכן באפליקציה, לאורך, הגובה הוא גובה המסך הפיזי
+    var set = function(){
+      var h = window.innerHeight;
+      if (app && innerWidth < innerHeight && screen.height > h) h = screen.height;
+      document.documentElement.style.setProperty('--app-h', h + 'px');
+    };
     set(); addEventListener('resize', set); addEventListener('orientationchange', function(){ setTimeout(set, 300); });
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
     addEventListener('pageshow', function(){ set(); scrollTo(0, 0); });
@@ -38,7 +45,7 @@
   html{overscroll-behavior:none}
   /* ממסך הבית: הגוף ממלא בדיוק את המסך (position:fixed), בלי תלות במדידת גובה. אם התוכן ארוך (הגדרות) הוא נגלל בפנים */
   html.standalone,html.standalone body{height:100%;overflow:hidden}
-  html.standalone body{position:fixed;inset:0;min-height:0;overflow-y:auto;overscroll-behavior:none;-webkit-overflow-scrolling:touch}
+  html.standalone body{position:fixed;top:0;left:0;right:0;height:var(--app-h,100%);min-height:0;overflow-y:auto;overscroll-behavior:none;-webkit-overflow-scrolling:touch}
   header{display:flex;justify-content:space-between;align-items:center;font-size:14px}
   h1{font-size:14px;font-weight:600;margin:0}
   button,summary,.link{font:inherit;color:inherit;cursor:pointer}
