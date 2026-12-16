@@ -71,7 +71,7 @@
   #results button{text-align:right}
   .actions{display:flex;gap:10px}
   .btn{flex:1;text-align:center;text-decoration:none;background:#fff;color:var(--ink);border:0;border-radius:16px;padding:14px;font-weight:700}
-  .meta{font-size:13px;text-align:center;line-height:1.5}
+  .meta{font-size:13px;text-align:center;line-height:1.5;white-space:pre-line}
   .demo{background:#7f1d1d;border-radius:12px;padding:10px 12px;font-size:13px;display:none}
   .demo.on{display:block}
   [hidden]{display:none!important}
@@ -98,7 +98,7 @@
   <section class="card" id="tlcard">
     <h2 id="tlTitle">השעה הקרובה</h2>
     <div class="timeline" id="timeline"></div>
-    <div class="legend">המסגרת הלבנה: זמן הטיול שלך. ככל שרחוק יותר, פחות ודאי.</div>
+    <div class="legend" id="legend">המסגרת הלבנה: זמן הטיול שלך. ככל שרחוק יותר, פחות ודאי.</div>
   </section>
   <details>
     <summary><span id="summary"></span><span>שינוי ▾</span></summary>
@@ -115,7 +115,7 @@
   </details>
   <div class="actions"><a class="btn" href="https://ims.gov.il/he/RadarSatellite" target="_blank" rel="noopener">📡 פתח מכ״ם</a></div>
   <div class="meta" id="meta"></div>
-  <div class="meta">מקור: Open-Meteo (מודלי חיזוי, לא מכ״ם)<br>רשימת יישובים: pikud-haoref-api (Apache 2.0)</div>
+  <div class="meta">מקור: מכ״ם RainViewer (השעה הקרובה) ו-Open-Meteo (מודל חיזוי)<br>רשימת יישובים: pikud-haoref-api (Apache 2.0)</div>
 </main>
 
 <script>
@@ -207,6 +207,159 @@
     });
   }
 
+  // ---- מכ״ם: RainViewer, תמונות מכ״ם בפועל כל 10 דקות ----
+  // מה שיורד עכשיו נקרא מהמכ״ם. לשעה הקרובה: מודדים לאן הגשם זז בחצי השעה האחרונה וממשיכים את התנועה.
+  var RADAR_Z = 7;           // הזום החינמי הגבוה ביותר: כ-1 ק״מ לפיקסל
+  var RADAR_R = 48;          // חלון של כ-48 ק״מ לכל כיוון
+  var RADAR_MAX_LEAD = 45;   // בבדיקה לאחור: עד 30 דק׳ המכ״ם מנצח בבירור, אחרי 40 כבר לא. משם חוזרים למודל
+  // צבעי "Universal Blue" של RainViewer, לפי dBZ מ-5 עד 75 (מטבלת הצבעים הרשמית שלהם)
+  var RADAR_PAL = '9288719e9375aa9e79b6a97ec2b482cec087d2c48bd6c88fdacc93ded09788ddee6cd1eb51c5e836bae51baee200a3e0009ad50091ca0088bf007fb40077aa0070a300699c006295005b8e005588005180004e78004a70004768ffee00ffe000ffd200ffc500ffb700ffaa00ff9f00ff9500ff8b00ff8100ff4400f23600e62800d91b00cd0d00c10000a800008f00007600005d0000ffaaffff9fffff95ffff8bffff81ffff77ffff6cffff62ffff58ffff4effffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00ff00';
+  var palMap = null, palList = [];
+  function dbzOf(r, g, b){
+    if (!palMap) {
+      palMap = {};
+      for (var i = 0; i * 6 < RADAR_PAL.length; i++) {
+        var h = RADAR_PAL.substr(i * 6, 6);
+        if (!(h in palMap)) palMap[h] = 5 + i;
+        palList.push([parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16), 5 + i]);
+      }
+    }
+    var key = ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+    if (key in palMap) return palMap[key];
+    var best = 5, bd = Infinity;                       // צבע מוחלק: הקרוב ביותר בטבלה
+    palList.forEach(function(p){
+      var d = (p[0] - r) * (p[0] - r) + (p[1] - g) * (p[1] - g) + (p[2] - b) * (p[2] - b);
+      if (d < bd) { bd = d; best = p[3]; }
+    });
+    return (palMap[key] = best);
+  }
+  // dBZ למ״מ לשעה (מרשל-פלמר). מתחת ל-10 dBZ זה רעש או טפטוף שלא מגיע לקרקע.
+  function mmPerHour(dbz){ return dbz < 10 ? 0 : Math.pow(Math.pow(10, dbz / 10) / 200, 1 / 1.6); }
+  function worldPx(lat, lon){
+    var n = 256 * Math.pow(2, RADAR_Z), s = Math.sin(lat * Math.PI / 180);
+    return { x: (+lon + 180) / 360 * n, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n };
+  }
+  function loadImg(url){
+    return new Promise(function(res, rej){
+      var im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = function(){ res(im); }; im.onerror = rej; im.src = url;
+    });
+  }
+  // חלון המכ״ם סביב הנקודה, כמערך של מ״מ לשעה
+  function radarGrid(host, frame, c){
+    var W = 2 * RADAR_R + 1, x0 = Math.floor(c.x) - RADAR_R, y0 = Math.floor(c.y) - RADAR_R, jobs = [];
+    for (var ty = Math.floor(y0 / 256); ty <= Math.floor((y0 + W - 1) / 256); ty++)
+      for (var tx = Math.floor(x0 / 256); tx <= Math.floor((x0 + W - 1) / 256); tx++)
+        jobs.push({ tx: tx, ty: ty, url: host + frame.path + '/256/' + RADAR_Z + '/' + tx + '/' + ty + '/2/0_0.png' });
+    return Promise.all(jobs.map(function(j){ return loadImg(j.url).then(function(im){ j.im = im; return j; }); })).then(function(js){
+      var cv = document.createElement('canvas'); cv.width = cv.height = W;
+      var g = cv.getContext('2d');
+      js.forEach(function(j){ g.drawImage(j.im, j.tx * 256 - x0, j.ty * 256 - y0); });
+      var d = g.getImageData(0, 0, W, W).data, out = new Float32Array(W * W);
+      for (var i = 0; i < W * W; i++) if (d[i * 4 + 3]) out[i] = mmPerHour(dbzOf(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]));
+      return out;
+    });
+  }
+  // תנועת הגשם: ההזזה (בפיקסלים ל-10 דקות) שהכי מתאימה בין כל זוג תמונות עוקבות
+  function radarMotion(grids){
+    var W = 2 * RADAR_R + 1, S = 8, last = grids[grids.length - 1], wet = 0;
+    for (var i = 0; i < last.length; i++) if (last[i] > 0.3) wet++;
+    if (wet < 25) return null;                         // מעט מדי גשם כדי למדוד תנועה
+    var f = function(v){ return Math.min(v, 8); };     // ליבה חזקה לא תשלוט בהתאמה
+    function score(pairs, dx, dy, M){
+      var err = 0, n = 0;
+      pairs.forEach(function(pr){
+        var a = pr[0], b = pr[1];
+        for (var y = M; y < W - M; y++) for (var x = M; x < W - M; x++) {
+          var va = a[(y - dy) * W + (x - dx)], vb = b[y * W + x];
+          if (va > 0.3 || vb > 0.3) { err += Math.abs(f(va) - f(vb)); n++; }
+        }
+      });
+      return n < 20 ? Infinity : err / n;
+    }
+    // שלב 1: הזזה גסה בין תמונות עוקבות (10 דקות)
+    var pairs = [], best = null;
+    for (var p = 0; p + 1 < grids.length; p++) pairs.push([grids[p], grids[p + 1]]);
+    for (var dy = -S; dy <= S; dy++) for (var dx = -S; dx <= S; dx++) {
+      var s = score(pairs, dx, dy, S) + 0.002 * (dx * dx + dy * dy);   // עדיפות קלה לתנועה איטית
+      if (!best || s < best.s) best = { dx: dx, dy: dy, s: s };
+    }
+    if (!best || best.s === Infinity) return null;
+    // שלב 2: דיוק על פני כל חצי השעה (פיקסל ל-30 דקות = 2 קמ״ש במקום 6)
+    var gap = grids.length - 1;
+    if (gap < 2) return best;
+    var span = [[grids[0], last]], fine = null, M = Math.min(RADAR_R - 10, (Math.abs(best.dx) + Math.abs(best.dy) + 1) * gap + 3);
+    for (var fy = best.dy * gap - gap; fy <= best.dy * gap + gap; fy++)
+      for (var fx = best.dx * gap - gap; fx <= best.dx * gap + gap; fx++) {
+        if (Math.abs(fx) > M || Math.abs(fy) > M) continue;
+        var s2 = score(span, fx, fy, M);
+        if (!fine || s2 < fine.s) fine = { dx: fx / gap, dy: fy / gap, s: s2 };
+      }
+    return fine && fine.s !== Infinity ? fine : best;
+  }
+  // כמה גשם צפוי בנקודה בעוד lead דקות מזמן התמונה האחרונה (מ״מ לשעה), או null אם אין לנו מושג
+  function radarAt(grid, v, lead){
+    var W = 2 * RADAR_R + 1, k = lead / 10;
+    var sx = RADAR_R - (v ? v.dx * k : 0), sy = RADAR_R - (v ? v.dy * k : 0);
+    var r = Math.round(2 + lead / 15);                 // ככל שרחוק יותר, אזור חיפוש רחב יותר
+    if (sx - r < 0 || sy - r < 0 || sx + r >= W || sy + r >= W) return null;
+    var m = 0;
+    for (var y = -r; y <= r; y++) for (var x = -r; x <= r; x++) {
+      if (x * x + y * y > r * r) continue;
+      var val = grid[Math.round(sy + y) * W + Math.round(sx + x)];
+      if (val > m) m = val;
+    }
+    return m;
+  }
+  var DIRS = ['מזרחה', 'לצפון-מזרח', 'צפונה', 'לצפון-מערב', 'מערבה', 'לדרום-מערב', 'דרומה', 'לדרום-מזרח'];
+  function fetchRadar(point){
+    var ctrl = new AbortController(), timer = setTimeout(function(){ ctrl.abort(); }, 8000);
+    return fetch('https://api.rainviewer.com/public/weather-maps.json', { signal: ctrl.signal }).then(function(r){
+      clearTimeout(timer);
+      if (!r.ok) throw new Error('radar HTTP ' + r.status);
+      return r.json();
+    }).then(function(j){
+      var past = (j.radar && j.radar.past) || [];
+      var frames = past.slice(-4);                     // חצי שעה אחרונה
+      if (!frames.length) throw new Error('no radar');
+      var latest = frames[frames.length - 1].time * 1000;
+      if (Date.now() - latest > 30 * 60000) throw new Error('radar stale');
+      var c = worldPx(point.lat, point.lon);
+      return Promise.all(frames.map(function(fr){ return radarGrid(j.host, fr, c); })).then(function(grids){
+        var v = radarMotion(grids);
+        var kmPerPx = 40075 * Math.cos(point.lat * Math.PI / 180) / (256 * Math.pow(2, RADAR_Z));
+        var info = { time: latest, grid: grids[grids.length - 1], v: v, kmPerPx: kmPerPx };
+        if (v && (v.dx || v.dy)) {
+          info.speed = Math.round(Math.hypot(v.dx, v.dy) * kmPerPx * 6);
+          info.dir = DIRS[Math.round(((Math.atan2(-v.dy, v.dx) * 180 / Math.PI) + 360) % 360 / 45) % 8];
+        }
+        return info;
+      });
+    });
+  }
+  if (/[?&]debug\b/.test(location.search)) window.__radar = { radarGrid: radarGrid, radarMotion: radarMotion, radarAt: radarAt, worldPx: worldPx };
+  // מחליף את תחזית המודל במכ״ם לטווח הקרוב
+  function mergeRadar(data, radar){
+    if (!radar) return data;
+    var horizon = radar.v ? RADAR_MAX_LEAD : 30;       // בלי תנועה מדידה: רק חצי שעה
+    var now = Date.now(), used = 0;
+    data.slots.forEach(function(s){
+      var from = Math.max(s.start, now), to = s.start + 15 * 60000;
+      if (to <= now) return;
+      var vals = [];
+      for (var t = from; t <= to; t += 7.5 * 60000) {
+        var lead = (t - radar.time) / 60000;
+        if (lead > horizon) return;                    // הסלוט הזה נשאר לפי המודל
+        vals.push(radarAt(radar.grid, radar.v, Math.max(0, lead)));
+      }
+      if (!vals.length || vals.some(function(x){ return x === null; })) return;
+      s.mm = Math.max.apply(null, vals) / 4;           // מ״מ לשעה -> מ״מ ל-15 דקות
+      s.src = 'radar'; used++;
+    });
+    data.radar = { time: radar.time, used: used, speed: radar.speed, dir: radar.dir };
+    return data;
+  }
+
   // ---- שמיים לפי השעה: זריחה / יום / שקיעה / לילה ----
   // תצוגה מקדימה בלבד: ?sky=sunrise|day|sunset|night
   var SKY = new URLSearchParams(location.search).get('sky');
@@ -238,7 +391,13 @@
     if (DEMO === 'go' || DEMO === 'wait' || DEMO === 'rain') return Promise.resolve(demoData());
     return getPoint().then(function(pt){
       locUI(pt.here, pt.msg);
-      return fetchLive(pt);
+      // המכ״ם לא חובה: אם הוא נכשל, ממשיכים עם המודל בלבד
+      var radar = fetchRadar(pt).catch(function(){ return null; });
+      return Promise.all([fetchLive(pt), radar]).then(function(r){
+        var d = mergeRadar(r[0], r[1]);
+        if (!r[1]) d.radarFailed = true;
+        return d;
+      });
     });
   }
 
@@ -424,8 +583,20 @@
       lbl.textContent = i === 0 ? 'עכשיו' : fmtTime(s.start);
       col.appendChild(box); col.appendChild(lbl); tl.appendChild(col);
     });
+    var radarEnd = 0;
+    r.slots.forEach(function(s){ if (s.src === 'radar') radarEnd = s.start + 15 * 60000; });
+    $('legend').textContent = 'המסגרת הלבנה: זמן הטיול שלך. ' + (radarEnd
+      ? '📡 עד ' + fmtTime(radarEnd) + ' לפי המכ״ם' + (radarEnd < r.slots[r.slots.length - 1].start + 15 * 60000 ? ', משם לפי מודל.' : '.')
+      : 'ככל שרחוק יותר, פחות ודאי.');
   }
 
+  function radarLine(d){
+    if (d.demo) return '';
+    if (d.radarFailed || !d.radar) return '\nמכ״ם לא זמין כרגע, לפי מודל החיזוי בלבד';
+    var s = '\nמכ״ם מ-' + fmtTime(d.radar.time);
+    if (d.radar.speed) s += ' · הגשם באזור נע ' + d.radar.dir + ' כ-' + d.radar.speed + ' קמ״ש';
+    return s;
+  }
   var okAt = 0, seq = 0;
   function load(){
     $('meta').textContent = 'מרענן...';
@@ -434,7 +605,7 @@
       if (mine !== seq) return;
       lastData = d; okAt = Date.now();
       render();
-      $('meta').textContent = 'עודכן ב-' + fmtTime(okAt) + ' · רענון אוטומטי כל 5 דקות';
+      $('meta').textContent = 'עודכן ב-' + fmtTime(okAt) + ' · רענון אוטומטי כל 5 דקות' + radarLine(d);
     }).catch(function(){
       if (mine !== seq) return;
       // נתונים ישנים (עד 30 דק׳) עדיפים על כלום, אבל מסומנים
