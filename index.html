@@ -29,8 +29,17 @@
   body{padding-left:max(16px,env(safe-area-inset-left))!important;padding-right:max(16px,env(safe-area-inset-right))!important}
   .status.stale{opacity:.45}                            /* תשובה ישנה בזמן רענון אחרי חזרה לאפליקציה */
   .retry{display:block;margin:12px auto 0;background:#fff;color:var(--ink);border:0;border-radius:14px;min-height:48px;padding:10px 28px;font-weight:700;font-size:17px}
-  .walks{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;width:100%}
-  .walks .chip{padding:8px 0}
+  .walks{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;flex:1}
+  .walks .chip{padding:8px 0;min-width:0}
+  .quick{display:flex;gap:6px;align-items:center}
+  .gear{padding:8px 10px;font-size:17px}
+  .gear[aria-expanded="true"]{background:#fff}
+  .src{font-size:13px;margin-top:3px;opacity:.9;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+  .src:empty{display:none}
+  .card h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .wx{font-weight:600;white-space:nowrap}
+  .welcome{font-size:18px;margin:0 0 10px}
+  .drop.fc{border:1.5px dashed rgba(255,255,255,.6)}   /* משבצת לפי תחזית, לא לפי המכ״ם */
   .status{text-align:center}
   /* גובה הכלב לפי גובה המסך, כדי שהכול ייכנס בלי גלילה */
   #dog{display:block;height:clamp(140px,24vh,220px);height:clamp(140px,24svh,220px);aspect-ratio:200/220;width:auto;margin:0 auto;background:none;border:0;padding:0}
@@ -71,11 +80,8 @@
   .lbl{font-size:12px;font-weight:600;margin-top:4px;direction:ltr;white-space:nowrap}
   .legend{font-size:13px;margin-top:8px}
   .legend,.meta,.lbl{text-shadow:0 1px 2px rgba(0,0,0,.35)}
-  details{background:rgba(0,0,0,.24);border-radius:20px;padding:4px 14px}
-  summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:14px}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
   .row .name{font-size:13px;min-width:74px}
-  .row:has(.walks) .name{width:100%}
   .chip{background:rgba(255,255,255,.18);border:0;border-radius:999px;min-height:44px;padding:8px 14px}
   .chip[aria-pressed="true"]{background:#fff;color:var(--ink);font-weight:700}
   .breeds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
@@ -110,11 +116,15 @@
 </head>
 <body>
 <main>
-  <header><h1><button class="pill" id="pick" aria-expanded="false"><span id="place">📍 יקנעם המושבה</span> ▾</button></h1><span class="tools"><a class="pill" href="https://ims.gov.il/he/RadarSatellite" target="_blank" rel="noopener" aria-label="פתח את המכ״ם של השירות המטאורולוגי">📡 מכ״ם</a><button class="pill" id="refresh" aria-label="רענן">↻</button></span></header>
+  <header><h1><button class="pill" id="pick" aria-expanded="false"><span id="place">📍 יקנעם המושבה</span> ▾</button></h1><span class="tools"><a class="pill" href="https://ims.gov.il/he/RadarSatellite" target="_blank" rel="noopener" aria-label="המכ״ם של השירות המטאורולוגי">📡 מכ״ם</a><button class="pill" id="refresh" aria-label="רענון">↻</button></span></header>
   <div class="card" id="picker" hidden>
+    <div id="welcome" hidden>
+      <h2 class="welcome">איפה יוצאים לטיול?</h2>
+      <button class="pill" id="useDefault" style="width:100%;margin-bottom:8px">📍 יקנעם המושבה</button>
+    </div>
     <button class="pill" id="loc" aria-pressed="false" style="width:100%">🎯 לפי המיקום שלי</button>
     <div class="legend" style="margin:6px 0 12px">שולח ל-Open-Meteo מיקום בקירוב של כ-1 ק״מ.</div>
-    <input id="q" type="search" placeholder="או הקלד שם יישוב" aria-label="חיפוש יישוב" autocomplete="off">
+    <input id="q" type="search" placeholder="או חיפוש לפי שם יישוב" aria-label="חיפוש יישוב" autocomplete="off">
     <div id="results"></div>
   </div>
   <div class="meta" id="locMsg"></div>
@@ -126,17 +136,21 @@
       <div class="answer" id="answer">בודק...</div>
       <div class="detail" id="detail"></div>
     </div>
-    <button class="retry" id="retry" hidden>נסה שוב</button>
+    <div class="src" id="src"></div>
+    <button class="retry" id="retry" hidden>ננסה שוב</button>
   </section>
   <section class="card" id="tlcard">
-    <h2 id="tlTitle">השעה הקרובה</h2>
+    <h2><span id="tlTitle">השעה הקרובה</span><span id="wx" class="wx"></span></h2>
     <div class="timeline" id="timeline" role="list"></div>
-    <div class="legend" id="legend">המסגרת הלבנה: זמן הטיול שלך. ככל שרחוק יותר, פחות ודאי.</div>
+    <div class="legend" id="legend"></div>
   </section>
-  <details>
-    <summary><span id="summary"></span><span>הגדרות ▾</span></summary>
-    <div class="row" role="group" aria-label="אורך טיול בדקות"><span class="name">אורך טיול (דקות)</span>
-      <div class="walks"><button class="chip" data-walk="5">5</button><button class="chip" data-walk="10">10</button><button class="chip" data-walk="15">15</button><button class="chip" data-walk="20">20</button><button class="chip" data-walk="30">30</button><button class="chip" data-walk="45">45</button></div></div>
+  <!-- אורך הטיול במסך הראשי: נשמר בנפרד לבוקר, צהריים, ערב ולילה -->
+  <div class="quick">
+    <div class="walks" role="group" id="walkGroup" aria-label="אורך הטיול בדקות"><button class="chip" data-walk="5">5′</button><button class="chip" data-walk="10">10′</button><button class="chip" data-walk="15">15′</button><button class="chip" data-walk="20">20′</button><button class="chip" data-walk="30">30′</button><button class="chip" data-walk="45">45′</button></div>
+    <button class="pill gear" id="gear" aria-expanded="false" aria-controls="panel" aria-label="הגדרות">⚙️</button>
+  </div>
+  <div class="card" id="panel" hidden>
+    <div class="legend" id="walkNote" style="margin:0 0 12px"></div>
     <div class="row" role="group" aria-label="טווח תחזית"><span class="name">טווח תחזית</span>
       <button class="chip" data-hours="1">שעה</button><button class="chip" data-hours="2">שעתיים</button></div>
     <div class="row" style="margin-bottom:8px"><span class="name">הכלב שלי</span></div>
@@ -146,7 +160,7 @@
     <div class="legend sources">מקורות: מכ״ם <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> (השעה הקרובה) ·
       תחזית <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) ·
       יישובים <a href="https://github.com/eladnava/pikud-haoref-api" target="_blank" rel="noopener">pikud-haoref-api</a> (Apache 2.0)</div>
-  </details>
+  </div>
   <div class="meta" id="meta"></div>
 </main>
 
@@ -155,7 +169,14 @@
   var LAT = 32.665, LON = 35.115;      // יקנעם המושבה
   var REFRESH_MS = 5 * 60 * 1000;
 
-  var settings = { walk: 30, hours: 1 };   // ברירת מחדל: שעה קדימה
+  // אורך הטיול נשמר לכל חלק ביום בנפרד: בוקר קצר, ערב ארוך, לילה פיפי
+  var settings = { walks: { morning: 15, day: 30, evening: 30, night: 10 }, hours: 1 };
+  var PERIOD_NAME = { morning: 'בוקר', day: 'צהריים', evening: 'ערב', night: 'לילה' };
+  function period(){
+    var h = new Date().getHours();
+    return h >= 5 && h < 11 ? 'morning' : h < 17 && h >= 11 ? 'day' : h >= 17 && h < 22 ? 'evening' : 'night';
+  }
+  function walkMin(){ return settings.walks[period()]; }
   // כל טיפה נחשבת: מעל 0.2 מ״מ לשעה זה רטוב. העוצמה מוצגת בטיפות במקום הגדרת רגישות.
   var WET_MM = 0.05;                        // מ״מ ל-15 דקות
   function rainLevel(mm){                   // 0 יבש, 1 טפטוף (<1 מ״מ/ש), 2 גשם (<4), 3 גשם חזק
@@ -164,7 +185,9 @@
   var RAIN_WORD = ['', 'טפטוף', 'גשם', 'גשם חזק'];
   try {
     var saved = JSON.parse(localStorage.getItem('dograin') || '{}');
-    if (saved.walk) settings.walk = saved.walk;
+    if (saved.walks) for (var p in settings.walks) { if (saved.walks[p]) settings.walks[p] = saved.walks[p]; }
+    else if (saved.walk) for (var q in settings.walks) settings.walks[q] = saved.walk;   // גרסה קודמת: אורך אחד לכל היום
+    var seenBefore = !!localStorage.getItem('dograin');
     if (saved.hours === 1 || saved.hours === 2) settings.hours = saved.hours;
     if (saved.breed) settings.breed = saved.breed;
   } catch(e){}
@@ -227,6 +250,7 @@
   function fetchLive(point){
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + point.lat + '&longitude=' + point.lon +
       '&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=13&daily=sunrise,sunset&forecast_days=2' +
+      '&current=temperature_2m,apparent_temperature,wind_speed_10m' +
       '&timezone=Asia%2FJerusalem&timeformat=unixtime';   // זמני UTC אמיתיים: נכון גם בלילות של שינוי השעון
     var ctrl = new AbortController();
     var timer = setTimeout(function(){ ctrl.abort(); }, 10000);
@@ -244,7 +268,9 @@
       });
       var dl = j.daily, toMs = function(t){ return t * 1000; };
       var sun = dl && dl.sunrise && dl.sunset ? { rise: dl.sunrise.map(toMs), set: dl.sunset.map(toMs) } : null;
-      return { slots: slots, sun: sun, demo: false, here: point.here };
+      var cur = j.current, temp = cur && typeof cur.temperature_2m === 'number'
+        ? { t: cur.temperature_2m, feels: cur.apparent_temperature, wind: cur.wind_speed_10m } : null;
+      return { slots: slots, sun: sun, temp: temp, demo: false, here: point.here };
     });
   }
 
@@ -359,6 +385,24 @@
     return m;
   }
   var DIRS = ['מזרחה', 'לצפון-מזרח', 'צפונה', 'לצפון-מערב', 'מערבה', 'לדרום-מערב', 'דרומה', 'לדרום-מזרח'];
+  var FROM = ['ממזרח', 'מצפון-מזרח', 'מצפון', 'מצפון-מערב', 'ממערב', 'מדרום-מערב', 'מדרום', 'מדרום-מזרח'];
+  // הגשם הקרוב ביותר בתמונת המכ״ם האחרונה (עד כ-12 ק״מ), גם אם הוא לא בדרך אלינו.
+  // ממטרים מהים יכולים לשנות כיוון, אז כדאי לדעת שהם שם.
+  function nearRain(grid, v, kmPerPx){
+    var W = 2 * RADAR_R + 1, R = RADAR_R, maxPx = Math.round(12 / kmPerPx), best = null;
+    for (var y = R - maxPx; y <= R + maxPx; y++) for (var x = R - maxPx; x <= R + maxPx; x++) {
+      if (grid[y * W + x] <= 0.3) continue;
+      var d2 = (x - R) * (x - R) + (y - R) * (y - R);
+      if (d2 < 4 || d2 > maxPx * maxPx) continue;      // ממש מעלינו: זה כבר "יורד עכשיו"
+      if (!best || d2 < best.d2) best = { d2: d2, dx: x - R, dy: y - R };
+    }
+    if (!best) return null;
+    var d = Math.sqrt(best.d2), coming = false;
+    if (v && (v.dx || v.dy)) {                         // התנועה מכוונת אלינו בערך (עד כ-60 מעלות)
+      coming = (-best.dx * v.dx - best.dy * v.dy) / (d * Math.hypot(v.dx, v.dy)) > 0.5;
+    }
+    return { km: Math.max(1, Math.round(d * kmPerPx)), from: FROM[Math.round(((Math.atan2(-best.dy, best.dx) * 180 / Math.PI) + 360) % 360 / 45) % 8], coming: coming };
+  }
   function fetchRadar(point){
     var ctrl = new AbortController(), timer = setTimeout(function(){ ctrl.abort(); }, 8000);
     return fetch('https://api.rainviewer.com/public/weather-maps.json', { signal: ctrl.signal }).then(function(r){
@@ -380,6 +424,7 @@
           info.speed = Math.round(Math.hypot(v.dx, v.dy) * kmPerPx * 6);
           info.dir = DIRS[Math.round(((Math.atan2(-v.dy, v.dx) * 180 / Math.PI) + 360) % 360 / 45) % 8];
         }
+        info.near = nearRain(info.grid, v, kmPerPx);
         return info;
       });
     });
@@ -395,17 +440,19 @@
     data.slots.forEach(function(s){
       var from = Math.max(s.start, now), to = s.start + 15 * 60000;
       if (to <= now) return;
-      var vals = [];
-      for (var t = from; t <= to; t += 7.5 * 60000) {
+      // דגימה כל 5 דקות: כך "גשם בעוד 12 דקות" מדויק יותר מהמשבצת של רבע שעה
+      var vals = [], sub = [];
+      for (var t = from; t <= to; t += 5 * 60000) {
         if ((t - now) / 60000 > horizon) return;       // הסלוט הזה נשאר לפי המודל
-        vals.push(radarAt(radar.grid, radar.v, Math.max(0, (t - radar.time) / 60000)));
+        var x = radarAt(radar.grid, radar.v, Math.max(0, (t - radar.time) / 60000));
+        vals.push(x); sub.push({ t: t, mm: x === null ? null : x / 4 });
       }
       if (!vals.length || vals.some(function(x){ return x === null; })) return;
       var mm = Math.max.apply(null, vals) / 4;         // מ״מ לשעה -> מ״מ ל-15 דקות
       if (!radar.v && s.mm !== null && s.mm > mm) return;   // המודל רטוב יותר: נשאר המודל
-      s.mm = mm; s.src = 'radar'; used++;
+      s.mm = mm; s.sub = sub; s.src = 'radar'; used++;
     });
-    data.radar = { time: radar.time, used: used, speed: radar.speed, dir: radar.dir };
+    data.radar = { time: radar.time, used: used, speed: radar.speed, dir: radar.dir, near: radar.near };
     return data;
   }
 
@@ -433,7 +480,9 @@
   function demoData(){
     var base = Math.floor(Date.now() / 900000) * 900000 - 900000;
     var p = { go:[0,0,0,0,0,0,0,0,0,0,0,0], wait:[0,0,0.6,1.1,0.1,0,0,0,0,0,0,0], rain:[0.8,1.2,0.3,0.1,0,0,0,0,0,0,0,0] }[DEMO];
-    return { demo: true, slots: p.map(function(mm, i){ return { start: base + i*900000, mm: mm }; }) };
+    return { demo: true, temp: { t: 13.6, feels: 11.2, wind: 18 },
+      radar: DEMO === 'go' ? { time: Date.now(), near: { km: 3, from: 'ממערב', coming: true } } : null,
+      slots: p.map(function(mm, i){ return { start: base + i*900000, mm: mm }; }) };
   }
   function getData(){
     if (DEMO === 'error') return Promise.reject(new Error('demo'));
@@ -461,43 +510,57 @@
     var idx = 0;
     data.slots.forEach(function(s, i){ if (s.start <= now) idx = i; });
     var slots = data.slots.slice(idx, idx + slotCount());
-    var need = Math.ceil(settings.walk / 15);
-    var walkEnd = now + settings.walk * 60000;
+    var walk = walkMin(), need = Math.ceil(walk / 15);
+    var walkEnd = now + walk * 60000;
 
-    // המסגרת הלבנה והחלטה משתמשות באותו כלל: כל סלוט שמתחיל לפני סוף הטיול
+    // המסגרת הלבנה וההחלטה משתמשות באותו כלל: כל סלוט שמתחיל לפני סוף הטיול
     var inWalk = slots.map(function(s){ return s.start < walkEnd; });
     var level = slots.map(function(s){ return s.mm === null ? null : rainLevel(s.mm); });
     var wet = level.map(function(l){ return l > 0; });
     var firstWet = wet.indexOf(true);
     var res = { slots: slots, wet: wet, level: level, inWalk: inWalk };
 
-    // אין נתון לזמן הטיול: לא מנחשים "יבש"
-    if (!slots.length || slots.some(function(s, i){ return inWalk[i] && s.mm === null; })) {
+    // אין נתון לזמן הטיול (או שהנתונים השמורים כבר לא מגיעים עד סוף הטיול): לא מנחשים "יבש"
+    var last = slots[slots.length - 1];
+    if (!slots.length || last.start + 15 * 60000 < walkEnd ||
+        slots.some(function(s, i){ return inWalk[i] && s.mm === null; })) {
       res.kind = 'none'; return res;
     }
     function minsTo(i){ return Math.max(0, Math.round((slots[i].start - now) / 60000)); }
-    // כשהמכ״ם לא מכסה את הרגע הזה, אומרים שזו תחזית
-    function fc(i){ return !data.demo && slots[i].src !== 'radar' ? 'לפי התחזית, ' : ''; }
+    // מתי בדיוק מתחיל הגשם בסלוט: לפי דגימות המכ״ם של 5 דקות, אם יש
+    function wetAt(i){
+      var s = slots[i], sub = s.sub || [];
+      for (var k = 0; k < sub.length; k++) if (sub[k].mm !== null && rainLevel(sub[k].mm) > 0) return Math.max(now, sub[k].t);
+      return Math.max(now, s.start);
+    }
+    var minsWet = firstWet === -1 ? Infinity : Math.round((wetAt(firstWet) - now) / 60000);
+    var rainNow = firstWet === 0 && minsWet <= 2;
     var word = firstWet === -1 ? '' : RAIN_WORD[level[firstWet]];
+    res.decider = firstWet !== -1 && firstWet < slots.length ? firstWet : 0;
 
-    if (wet[0]) {
+    if (rainNow) {
       var firstDry = wet.indexOf(false);
       res.kind = 'rain';
       res.answer = level[0] === 1 ? 'מטפטף עכשיו' : 'יורד גשם עכשיו';
-      res.detail = fc(0) + (firstDry === -1
+      res.detail = firstDry === -1
         ? 'צפוי להמשיך לפחות ' + rangeText()
-        : 'צפוי להיפסק ' + inMins(minsTo(firstDry)));
-    } else if (firstWet === -1 || minsTo(firstWet) >= settings.walk) {
+        : 'צפוי להיפסק ' + inMins(minsTo(firstDry));
+    } else if (minsWet >= walk) {
       res.kind = 'go';
       res.answer = 'אפשר לצאת';
       res.detail = firstWet === -1
         ? 'לא צפוי גשם ב' + (settings.hours === 2 ? 'שעתיים הקרובות' : 'שעה הקרובה')
-        : 'יבש לאורך ' + settings.walk + ' דקות. ' + word + ' צפוי ' + inMins(minsTo(firstWet));
+        : 'יבש לאורך ' + walk + ' דקות. ' + word + ' צפוי ' + inMins(minsWet);
+      // גשם בסביבה שהמכ״ם רואה, גם אם הוא לא בדרך אלינו: ממטרים מהים משנים כיוון
+      var near = data.radar && data.radar.near;
+      if (near && (firstWet === -1 || minsWet > walk + 10)) {
+        res.detail += '\n☁️ יש גשם כ-' + near.km + ' ק״מ ' + near.from + (near.coming ? ', ומתקרב' : '');
+      }
     } else {
       res.kind = 'wait';
       // הטיול הארוך ביותר שנגמר לפחות 5 דקות לפני הגשם
       [5, 10, 15, 20, 30].forEach(function(w){
-        if (w < settings.walk && w + 5 <= minsTo(firstWet)) res.shorter = w;
+        if (w < walk && w + 5 <= minsWet) res.shorter = w;
       });
     }
     if (res.kind !== 'go') {
@@ -509,7 +572,7 @@
       }
     }
     if (res.kind === 'wait') {
-      var why = fc(firstWet) + word + ' צפוי ' + inMins(minsTo(firstWet));
+      var why = word + ' צפוי ' + inMins(minsWet);
       if (res.shorter) {
         res.answer = 'רק סיבוב קצר';
         res.detail = 'עכשיו: עד ' + res.shorter + ' דקות' + (res.leaveAt ? ' · טיול מלא מ-' + fmtTime(res.leaveAt) : '') + '\n' + why;
@@ -590,7 +653,7 @@
 
   var LINES = {
     go:   ['הרצועה! איפה הרצועה?', 'יאללה, העצים מחכים לי', 'אני כבר ליד הדלת'],
-    wait: ['עוד רגע… תן לענן לעבור', 'אני מתאפק. בינתיים', 'אולי חטיף בזמן שמחכים?'],
+    wait: ['עוד רגע… מחכים שהענן יעבור', 'אני מתאפק. בינתיים', 'אולי חטיף בזמן שמחכים?'],
     rain: ['אני לא יוצא בזה', 'ריח של כלב רטוב? לא תודה', 'הספה ואני מסודרים'],
     none: ['האף שלי לא קולט כרגע', 'רגע, מרחרח שוב']
   };
@@ -606,13 +669,33 @@
   // ---- תצוגה ----
   function renderChips(){
     document.querySelectorAll('[data-walk]').forEach(function(b){
-      b.setAttribute('aria-pressed', String(Number(b.dataset.walk) === settings.walk));
+      b.setAttribute('aria-pressed', String(Number(b.dataset.walk) === walkMin()));
     });
     document.querySelectorAll('[data-hours]').forEach(function(b){
       b.setAttribute('aria-pressed', String(Number(b.dataset.hours) === settings.hours));
     });
     $('tlTitle').textContent = settings.hours === 2 ? 'השעתיים הקרובות' : 'השעה הקרובה';
-    $('summary').textContent = 'טיול ' + settings.walk + ' דק׳ · ' + rangeText() + ' קדימה';
+    var p = period(), w = settings.walks;
+    $('walkGroup').setAttribute('aria-label', 'אורך הטיול ב' + PERIOD_NAME[p] + ', בדקות');
+    $('walkNote').textContent = 'אורך הטיול נשמר לכל חלק ביום: בוקר ' + w.morning + ' · צהריים ' + w.day +
+      ' · ערב ' + w.evening + ' · לילה ' + w.night + ' דק׳. עכשיו: ' + PERIOD_NAME[p] + '.';
+  }
+  // הטמפרטורה בחוץ עכשיו, ואיך היא מרגישה (כולל רוח ולחות) כשיש הבדל
+  function tempText(temp){
+    if (!temp) return '';
+    var t = Math.round(temp.t), f = typeof temp.feels === 'number' ? Math.round(temp.feels) : t;
+    var deg = function(n){ return '<bdi dir="ltr">' + n + '°</bdi>'; };   // שהמעלות יופיעו אחרי המספר
+    return '<span aria-hidden="true">🌡️</span> ' + deg(t) + (f !== t ? ' · מרגיש ' + deg(f) : '');
+  }
+  // מאיפה התשובה: מכ״ם (ומתי) או תחזית בלבד
+  function sourceText(r, d){
+    if (d.demo) return '';
+    var s = r.slots[r.decider];
+    if (s && s.src === 'radar' && d.radar) {
+      var age = Math.max(0, Math.round((Date.now() - d.radar.time) / 60000));
+      return '📡 לפי המכ״ם' + (age >= 2 ? ' מלפני ' + age + ' דק׳' : ' מעכשיו');
+    }
+    return '📈 לפי תחזית בלבד, פחות מדויק לממטרים מקומיים';
   }
   // צבע שורת הסטטוס של האייפון לפי המצב
   function setTheme(){
@@ -624,8 +707,9 @@
     showDog('none');
     var offline = navigator.onLine === false;
     $('answer').textContent = 'אין נתונים כרגע';
-    $('detail').textContent = offline ? 'אין חיבור לאינטרנט. התחבר ונסה שוב'
-      : (msg || 'לא הצלחתי לקבל תחזית. נסה שוב, או הצץ במכ״ם');
+    $('detail').textContent = offline ? 'אין חיבור לאינטרנט. כשהחיבור יחזור ננסה שוב'
+      : (msg || 'לא הצלחתי לקבל תחזית. אפשר לנסות שוב, או להציץ במכ״ם');
+    $('src').textContent = '';
     $('retry').hidden = false;
     $('tlcard').hidden = true;
     setTheme();
@@ -634,7 +718,7 @@
     renderChips();
     if (!lastData) return;
     var r = analyze(lastData);
-    if (r.kind === 'none') return renderUnknown('אין תחזית לזמן הטיול. נסה שוב בעוד כמה דקות');
+    if (r.kind === 'none') return renderUnknown('אין תחזית לזמן הטיול. ננסה שוב בעוד כמה דקות');
     document.body.className = r.kind;
     $('status').classList.remove('stale');
     $('retry').hidden = true;
@@ -642,6 +726,8 @@
     showDog(r.kind);
     $('answer').textContent = r.answer;
     $('detail').textContent = r.detail;
+    $('src').textContent = sourceText(r, lastData);
+    $('wx').innerHTML = tempText(lastData.temp);          // מספרים בלבד, לא טקסט מבחוץ
     $('demo').textContent = 'תצוגה מקדימה: נתוני דוגמה, לא תחזית אמיתית.';
     $('demo').className = 'demo' + (lastData.demo ? ' on' : '');
     $('tlcard').hidden = false;
@@ -655,7 +741,8 @@
       var when = i === 0 ? 'עכשיו' : fmtTime(s.start);
       col.setAttribute('role', 'listitem');
       col.setAttribute('aria-label', when + ', ' + (r.level[i] === null ? 'אין נתון' : lv ? RAIN_WORD[lv] : 'יבש') + (r.inWalk[i] ? ', בזמן הטיול' : ''));
-      var box = document.createElement('div'); box.className = 'drop'; box.setAttribute('aria-hidden', 'true');
+      var box = document.createElement('div'); box.setAttribute('aria-hidden', 'true');
+      box.className = 'drop' + (!lastData.demo && s.src !== 'radar' ? ' fc' : '');   // מקווקו = תחזית
       // ככל שרחוק יותר, פחות ודאי: דוהה בהדרגה עד 40% אחרי שעתיים
       var ahead = Math.max(0, (s.start - Date.now()) / 60000);
       box.style.opacity = Math.max(0.4, 1 - ahead / 200).toFixed(2);
@@ -676,7 +763,7 @@
     var radarEnd = 0;
     r.slots.forEach(function(s){ if (s.src === 'radar') radarEnd = s.start + 15 * 60000; });
     $('legend').textContent = '🐾 יבש · 💧 טפטוף · 💧💧💧 חזק · מסגרת = הטיול' +
-      (radarEnd ? ' · 📡 מכ״ם עד ' + fmtTime(radarEnd) : '');
+      (lastData.demo ? '' : radarEnd ? ' · מקווקו = תחזית' : ' · הכול לפי תחזית');
   }
 
   function radarLine(d){
@@ -685,6 +772,26 @@
     return d.radar.speed ? ' · הגשם באזור נע ' + d.radar.dir + ' כ-' + d.radar.speed + ' קמ״ש' : '';
   }
   var okAt = 0, seq = 0;
+  // התחזית האחרונה נשמרת בטלפון: באינטרנט חלש מציגים אותה (מסומנת) במקום "אין נתונים"
+  var CACHE_KEY = 'dograin-last', CACHE_MAX = 3 * 3600000;
+  function placeKey(){ return useLoc ? 'here' : chosen().name; }
+  function saveCache(d){
+    if (d.demo) return;
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ place: placeKey(), okAt: okAt, data: d })); } catch(e){}
+  }
+  function readCache(){
+    try {
+      var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (c && c.place === placeKey() && Date.now() - c.okAt < CACHE_MAX) return c;
+    } catch(e){}
+    return null;
+  }
+  function showOld(){
+    render();
+    if (!lastData) return;
+    $('status').classList.add('stale');
+    $('meta').textContent = 'מעודכן ל-' + fmtTime(okAt) + ', ייתכן שהשתנה';
+  }
   function load(){
     $('meta').textContent = 'מרענן...';
     // חזרה לאפליקציה אחרי זמן: לא מציגים תשובה ישנה כאילו היא עדכנית
@@ -693,14 +800,19 @@
     getData().then(function(d){
       if (mine !== seq) return;
       lastData = d; okAt = Date.now();
+      saveCache(d);
       render();
       $('meta').textContent = 'עודכן ב-' + fmtTime(okAt) + radarLine(d);
     }).catch(function(){
       if (mine !== seq) return;
-      // נתונים ישנים (עד 30 דק׳) עדיפים על כלום, אבל מסומנים
-      if (lastData && Date.now() - okAt < 30 * 60000) {
-        render();
-        $('meta').textContent = 'הרענון נכשל · מוצגים נתונים מ-' + fmtTime(okAt);
+      if (!lastData && !DEMO) {                       // פתיחה ראשונה בלי רשת: אולי יש תחזית שמורה
+        var c = readCache();
+        if (c) { lastData = c.data; okAt = c.okAt; }
+      }
+      // נתונים ישנים (עד 3 שעות) עדיפים על כלום, אבל מסומנים ומעומעמים
+      if (lastData && Date.now() - okAt < CACHE_MAX) {
+        showOld();
+        if (lastData && $('meta').textContent.indexOf('מעודכן') === 0) $('meta').textContent += ' · הרענון נכשל';
       } else {
         lastData = null; renderUnknown(); $('meta').textContent = 'הרענון נכשל';
       }
@@ -735,7 +847,7 @@
       URL.revokeObjectURL(url);
       photo = c.toDataURL('image/jpeg', 0.85);
       try { localStorage.setItem(PHOTO_KEY, photo); $('photoMsg').textContent = 'התמונה נשמרת רק במכשיר הזה.'; }
-      catch(e){ $('photoMsg').textContent = 'לא הצלחתי לשמור. התמונה תוצג עד שתסגור את הדף.'; }
+      catch(e){ $('photoMsg').textContent = 'לא הצלחתי לשמור. התמונה תוצג עד שהדף ייסגר.'; }
       redrawDog();
     };
     img.onerror = function(){ URL.revokeObjectURL(url); $('photoMsg').textContent = 'לא הצלחתי לפתוח את התמונה.'; };
@@ -744,13 +856,40 @@
   // לא מציגים תחזית של מקום אחר בזמן ההחלפה
   function switchPlace(msg){
     locUI(false, msg);
-    lastData = null; document.body.className = ''; $('answer').textContent = 'בודק...'; $('detail').textContent = ''; $('tlcard').hidden = true;
+    lastData = null; document.body.className = ''; $('answer').textContent = 'בודק...'; $('detail').textContent = ''; $('src').textContent = ''; $('tlcard').hidden = true;
+    var c = readCache();                                // תחזית שמורה למקום החדש, אם יש
+    if (c) { lastData = c.data; okAt = c.okAt; showOld(); }
     load();
   }
   function openPicker(open){
     $('picker').hidden = !open; $('pick').setAttribute('aria-expanded', String(open));
-    if (open) { $('q').value = ''; $('results').innerHTML = ''; $('q').focus(); }
+    if (open) { $('q').value = ''; $('results').innerHTML = ''; if (!welcoming) $('q').focus(); }
+    else if (welcoming) endWelcome();
   }
+  // פתיחה ראשונה: קודם שואלים איפה, ולא מציגים תשובה של מקום אחר
+  var welcoming = false;
+  function startWelcome(){
+    welcoming = true;
+    $('welcome').hidden = false;
+    ['status', 'tlcard'].forEach(function(id){ $(id).hidden = true; });
+    document.querySelector('.quick').hidden = true;
+    openPicker(true);
+  }
+  function endWelcome(){
+    welcoming = false;
+    $('welcome').hidden = true;
+    $('status').hidden = false; document.querySelector('.quick').hidden = false;
+    saveSettings();                                     // מסמן שכבר בחרו
+  }
+  $('useDefault').addEventListener('click', function(){
+    town = null; store('dograin-town', 'null'); useLoc = false; store('dograin-loc', '0');
+    openPicker(false); switchPlace('');
+  });
+  $('gear').addEventListener('click', function(){
+    var open = $('panel').hidden;
+    $('panel').hidden = !open; this.setAttribute('aria-expanded', String(open));
+    if (open) $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   $('loc').addEventListener('click', function(){
     useLoc = !useLoc; store('dograin-loc', useLoc ? '1' : '0'); openPicker(false);
     switchPlace(useLoc ? 'מאתר…' : '');
@@ -776,7 +915,7 @@
     if (navigator.vibrate) navigator.vibrate(30);
   });
   document.querySelectorAll('[data-walk]').forEach(function(b){
-    b.addEventListener('click', function(){ settings.walk = Number(b.dataset.walk); saveSettings(); render(); });
+    b.addEventListener('click', function(){ settings.walks[period()] = Number(b.dataset.walk); saveSettings(); render(); });
   });
   $('retry').addEventListener('click', function(){ $('answer').textContent = 'בודק...'; $('detail').textContent = ''; load(); });
   window.addEventListener('online', load);
@@ -784,13 +923,19 @@
     b.addEventListener('click', function(){ settings.hours = Number(b.dataset.hours); saveSettings(); render(); });
   });
   $('refresh').addEventListener('click', load);
-  document.addEventListener('visibilitychange', function(){ if (!document.hidden) load(); });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden && !welcoming) load(); });
 
   renderChips();
   redrawDog();
   locUI(false);
-  load();
-  setInterval(load, REFRESH_MS);
+  if (!seenBefore && !town && !useLoc && !DEMO) startWelcome();
+  else {
+    // תחזית שמורה מוצגת מיד (מעומעמת) עד שמגיעה חדשה
+    var cached = DEMO ? null : readCache();
+    if (cached) { lastData = cached.data; okAt = cached.okAt; showOld(); }
+    load();
+  }
+  setInterval(function(){ if (!welcoming) load(); }, REFRESH_MS);
 })();
 </script>
 </body>
