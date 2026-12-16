@@ -103,7 +103,7 @@
   <details>
     <summary><span id="summary"></span><span>שינוי ▾</span></summary>
     <div class="row"><span class="name">אורך טיול</span>
-      <button class="chip" data-walk="5">פיפי 5</button><button class="chip" data-walk="10">10 דק׳</button><button class="chip" data-walk="15">15 דק׳</button><button class="chip" data-walk="20">20 דק׳</button><button class="chip" data-walk="30">30 דק׳</button><button class="chip" data-walk="45">45 דק׳</button></div>
+      <button class="chip" data-walk="5">5 דק׳</button><button class="chip" data-walk="10">10 דק׳</button><button class="chip" data-walk="15">15 דק׳</button><button class="chip" data-walk="20">20 דק׳</button><button class="chip" data-walk="30">30 דק׳</button><button class="chip" data-walk="45">45 דק׳</button></div>
     <div class="row"><span class="name">רגישות</span>
       <button class="chip" data-sens="0.1">גם טפטוף</button><button class="chip" data-sens="0.5">רק גשם ממש</button></div>
     <div class="row"><span class="name">טווח תחזית</span>
@@ -438,6 +438,10 @@
       res.emoji = '☂️';
       res.answer = 'כדאי לחכות';
       res.detail = 'גשם צפוי ' + inMins(minsTo(firstWet)) + ', לפני שהטיול ייגמר';
+      // הטיול הארוך ביותר מהאפשרויות שעוד מספיק לפני הגשם (אותו כלל כמו "אפשר לצאת")
+      [5, 10, 15, 20, 30].forEach(function(w){
+        if (w < settings.walk && w <= minsTo(firstWet)) res.shorter = w;
+      });
     }
     if (res.kind !== 'go') {
       var all = data.slots.slice(idx);
@@ -446,7 +450,12 @@
           res.leaveAt = all[i].start; break;
         }
       }
-      res.detail += res.leaveAt ? '. כדאי לצאת ב-' + fmtTime(res.leaveAt) : '. אין כרגע חלון יבש ברור';
+      if (res.shorter) {
+        res.detail += '. אפשר טיול קצר של ' + res.shorter + ' דקות עכשיו' +
+          (res.leaveAt ? ', או לצאת ב-' + fmtTime(res.leaveAt) : '');
+      } else {
+        res.detail += res.leaveAt ? '. כדאי לצאת ב-' + fmtTime(res.leaveAt) : '. אין כרגע חלון יבש ברור';
+      }
     }
     return res;
   }
@@ -541,7 +550,7 @@
       b.setAttribute('aria-pressed', String(Number(b.dataset.hours) === settings.hours));
     });
     $('tlTitle').textContent = settings.hours === 2 ? 'השעתיים הקרובות' : 'השעה הקרובה';
-    $('summary').textContent = (settings.walk === 5 ? 'פיפי 5 דק׳' : 'טיול ' + settings.walk + ' דק׳') + ' · ' + (settings.sens < 0.5 ? 'גם טפטוף' : 'רק גשם ממש') + ' · ' + rangeText() + ' קדימה';
+    $('summary').textContent = 'טיול ' + settings.walk + ' דק׳' + ' · ' + (settings.sens < 0.5 ? 'גם טפטוף' : 'רק גשם ממש') + ' · ' + rangeText() + ' קדימה';
   }
   function renderUnknown(){
     document.body.className = '';
