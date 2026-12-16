@@ -97,6 +97,10 @@
   .drop i{position:absolute;bottom:0;left:0;right:0;background:#1d4ed8}
   .drop b{position:relative;font-weight:400;letter-spacing:-3px;line-height:1}
   .drop b.n2{font-size:14px}.drop b.n3{font-size:12px}   /* 1–3 טיפות לפי עוצמת הגשם */
+  /* "עכשיו" כשהגשם מתחיל בתוך הרבע שעה: יבש בצד הימני, רטוב משם */
+  .drop.split{justify-content:flex-start}
+  .drop.split>span{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+  .drop.split .wetp{flex:1;border-inline-start:1.5px dashed rgba(255,255,255,.55)}
   .slot.walk .drop{outline:2px solid #fff;outline-offset:-2px}
   .lbl{font-size:12px;font-weight:600;margin-top:6px;direction:ltr;white-space:nowrap}
   .legend{font-size:13px;margin-top:8px}
@@ -500,14 +504,21 @@
   var DEMO = new URLSearchParams(location.search).get('demo');
   function demoData(){
     var base = Math.floor(Date.now() / 900000) * 900000 - 900000;
-    var p = { go:[0,0,0,0,0,0,0,0,0,0,0,0], wait:[0,0,0.6,1.1,0.1,0,0,0,0,0,0,0], rain:[0.8,1.2,0.3,0.1,0,0,0,0,0,0,0,0] }[DEMO];
-    return { demo: true, temp: { t: 13.6, feels: 11.2, wind: 18 },
+    var p = { go:[0,0,0,0,0,0,0,0,0,0,0,0], wait:[0,0,0.6,1.1,0.1,0,0,0,0,0,0,0], rain:[0.8,1.2,0.3,0.1,0,0,0,0,0,0,0,0],
+              soon:[0,0.2,0.2,0,0,0,0,0,0,0,0,0] }[DEMO];
+    var d = { demo: true, temp: { t: 13.6, feels: 11.2, wind: 18 },
       radar: DEMO === 'go' ? { time: Date.now(), near: { km: 3, from: 'ממערב', coming: true } } : null,
       slots: p.map(function(mm, i){ return { start: base + i*900000, mm: mm }; }) };
+    if (DEMO === 'soon') {   // טפטוף שמתחיל באמצע הרבע שעה הנוכחי, כמו בדגימות המכ״ם
+      var now = Date.now(), t0 = now - 60000 - 900000;
+      d.slots.forEach(function(s, i){ s.start = t0 + i * 900000; });
+      d.slots[1].sub = [0, 0.2, 0.2].map(function(mm, k){ return { t: now + k * 7 * 60000, mm: mm }; });
+    }
+    return d;
   }
   function getData(){
     if (DEMO === 'error') return Promise.reject(new Error('demo'));
-    if (DEMO === 'go' || DEMO === 'wait' || DEMO === 'rain') return Promise.resolve(demoData());
+    if (DEMO === 'go' || DEMO === 'wait' || DEMO === 'rain' || DEMO === 'soon') return Promise.resolve(demoData());
     return getPoint().then(function(pt){
       locUI(pt.here, pt.msg);
       // המכ״ם לא חובה: אם הוא נכשל, ממשיכים עם המודל בלבד
@@ -558,6 +569,11 @@
     var rainNow = firstWet === 0 && minsWet <= 2;
     var word = firstWet === -1 ? '' : RAIN_WORD[level[firstWet]];
     res.decider = firstWet !== -1 && firstWet < slots.length ? firstWet : 0;
+    // המשבצת "עכשיו" מכסה עד סוף הרבע שעה. אם הגשם מתחיל בתוכה ולא עכשיו: מחלקים אותה ליבש ואז רטוב
+    if (firstWet === 0 && minsWet > 2) {
+      var left = (slots[0].start + 15 * 60000 - now) / 60000;
+      if (left > minsWet) res.split0 = { dry: minsWet, total: left, word: word };
+    }
 
     if (rainNow) {
       var firstDry = wet.indexOf(false);
@@ -761,13 +777,21 @@
       var col = document.createElement('div'); col.className = 'slot' + (r.inWalk[i] ? ' walk' : '');
       var when = i === 0 ? 'עכשיו' : fmtTime(s.start);
       col.setAttribute('role', 'listitem');
-      col.setAttribute('aria-label', when + ', ' + (r.level[i] === null ? 'אין נתון' : lv ? RAIN_WORD[lv] : 'יבש') + (r.inWalk[i] ? ', בזמן הטיול' : ''));
+      var sp = i === 0 && r.split0;
+      col.setAttribute('aria-label', sp
+        ? 'עכשיו: יבש, ' + sp.word + ' בעוד כ-' + sp.dry + ' דקות' + (r.inWalk[i] ? ', בזמן הטיול' : '')
+        : when + ', ' + (r.level[i] === null ? 'אין נתון' : lv ? RAIN_WORD[lv] : 'יבש') + (r.inWalk[i] ? ', בזמן הטיול' : ''));
       var box = document.createElement('div'); box.setAttribute('aria-hidden', 'true');
-      box.className = 'drop' + (!lastData.demo && s.src !== 'radar' ? ' fc' : '');   // מקווקו = תחזית
+      box.className = 'drop' + (!lastData.demo && s.src !== 'radar' ? ' fc' : '') + (sp ? ' split' : '');   // מקווקו = תחזית
       // ככל שרחוק יותר, פחות ודאי: דוהה בהדרגה עד 40% אחרי שעתיים
       var ahead = Math.max(0, (s.start - Date.now()) / 60000);
       box.style.opacity = Math.max(0.4, 1 - ahead / 200).toFixed(2);
-      if (lv) {
+      if (sp) {
+        // ימין = עכשיו (יבש), שמאל = מתי שהגשם מתחיל, ברוחב לפי הדקות
+        var dryW = Math.round(Math.min(80, Math.max(20, sp.dry / sp.total * 100)));
+        box.innerHTML = '<span class="dryp" style="width:' + dryW + '%"><b>🐾</b></span>' +
+          '<span class="wetp"><i style="height:' + [0, 35, 65, 100][lv] + '%"></i><b class="' + (lv > 1 ? 'n' + lv : '') + '">' + '💧💧💧'.slice(0, lv * 2) + '</b></span>';
+      } else if (lv) {
         var fill = document.createElement('i');
         fill.style.height = [0, 35, 65, 100][lv] + '%';
         box.appendChild(fill);
@@ -776,7 +800,7 @@
       var icon = document.createElement('b');
       icon.textContent = r.level[i] === null ? '?' : lv ? '💧💧💧'.slice(0, lv * 2) : '🐾';
       if (lv > 1) icon.className = 'n' + lv;
-      box.appendChild(icon);
+      if (!sp) box.appendChild(icon);
       var lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.setAttribute('aria-hidden', 'true');
       lbl.textContent = when;
       col.appendChild(box); col.appendChild(lbl); tl.appendChild(col);
