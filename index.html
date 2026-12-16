@@ -17,13 +17,18 @@
   body{margin:0;min-height:100vh;min-height:100dvh;color:var(--text);background:var(--sky2) linear-gradient(180deg,var(--sky1),var(--sky2)) fixed;
     font-family:Rubik,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
     padding:max(14px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom))}
-  main{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+  main{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
   header{display:flex;justify-content:space-between;align-items:center;font-size:14px}
   h1{font-size:14px;font-weight:600;margin:0}
   button,summary,.link{font:inherit;color:inherit;cursor:pointer}
   .pill{background:rgba(0,0,0,.22);border:0;border-radius:999px;min-height:40px;padding:8px 14px}
   .status{text-align:center}
-  #dog{display:block;width:200px;height:220px;margin:0 auto;background:none;border:0;padding:0}
+  /* גובה הכלב לפי גובה המסך, כדי שהכול ייכנס בלי גלילה */
+  #dog{display:block;height:clamp(140px,24vh,220px);height:clamp(140px,24svh,220px);aspect-ratio:200/220;width:auto;margin:0 auto;background:none;border:0;padding:0}
+  .tools{display:flex;gap:6px}
+  .tools .pill{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
+  .sources{margin:0 0 12px;line-height:1.6}
+  .sources a{color:inherit}
   #dog > svg{width:100%;height:100%;overflow:visible}
   #dog svg,.breed svg{overflow:visible}
   svg .o{stroke-width:7;stroke-linejoin:round}          /* קו המתאר של האיורים */
@@ -39,9 +44,9 @@
   #dog.wag > svg{animation:wag .6s ease}
   @keyframes wag{25%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}75%{transform:rotate(-4deg)}}
   .say{display:inline-block;background:#fff;color:var(--ink);border-radius:18px;padding:7px 14px;font-size:14px;font-weight:600;min-height:34px}
-  .answer{font-size:46px;font-weight:800;line-height:1.1;margin:10px 0 4px}
-  .detail{font-size:18px;min-height:26px}
-  .card{background:rgba(0,0,0,.24);border-radius:20px;padding:14px}
+  .answer{font-size:44px;font-weight:800;line-height:1.1;margin:6px 0 2px}
+  .detail{font-size:17px;line-height:1.35;min-height:24px}
+  .card{background:rgba(0,0,0,.24);border-radius:20px;padding:12px 14px}
   .card h2{font-size:13px;font-weight:600;margin:0 0 10px}
   .timeline{display:flex;gap:4px}
   .slot{flex:1;text-align:center;min-width:0}
@@ -49,7 +54,7 @@
   .drop i{position:absolute;bottom:0;left:0;right:0;background:#1d4ed8}
   .drop b{position:relative;font-weight:400}
   .slot.walk .drop{outline:2px solid #fff;outline-offset:-2px}
-  .lbl{font-size:10px;margin-top:5px;direction:ltr;white-space:nowrap}
+  .lbl{font-size:12px;font-weight:600;margin-top:4px;direction:ltr;white-space:nowrap}
   .legend{font-size:13px;margin-top:8px}
   .legend,.meta,.lbl{text-shadow:0 1px 2px rgba(0,0,0,.35)}
   details{background:rgba(0,0,0,.24);border-radius:20px;padding:4px 14px}
@@ -75,12 +80,22 @@
   .demo{background:#7f1d1d;border-radius:12px;padding:10px 12px;font-size:13px;display:none}
   .demo.on{display:block}
   [hidden]{display:none!important}
+  /* מסכים נמוכים (אייפון SE, ספארי עם סרגלים): הכול נשאר במסך אחד */
+  @media (max-height:660px){
+    #dog{height:clamp(100px,19svh,150px)}
+    .answer{font-size:36px;margin:4px 0 0}
+    .detail{font-size:15px}
+    .say{font-size:13px;padding:5px 12px;min-height:0}
+    main{gap:8px}
+    .card{padding:10px 12px}
+    .card h2{margin-bottom:6px}
+  }
   @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <main>
-  <header><h1><button class="pill" id="pick" aria-expanded="false" aria-label="החלפת יישוב"><span id="place">📍 יקנעם המושבה</span> ▾</button></h1><button class="pill" id="refresh">↻ רענן</button></header>
+  <header><h1><button class="pill" id="pick" aria-expanded="false" aria-label="החלפת יישוב"><span id="place">📍 יקנעם המושבה</span> ▾</button></h1><span class="tools"><a class="pill" href="https://ims.gov.il/he/RadarSatellite" target="_blank" rel="noopener" aria-label="פתח את המכ״ם של השירות המטאורולוגי">📡 מכ״ם</a><button class="pill" id="refresh" aria-label="רענן">↻</button></span></header>
   <div class="card" id="picker" hidden>
     <button class="pill" id="loc" aria-pressed="false" style="width:100%">🎯 לפי המיקום שלי</button>
     <div class="legend" style="margin:6px 0 12px">שולח ל-Open-Meteo מיקום בקירוב של כ-1 ק״מ.</div>
@@ -112,10 +127,11 @@
     <div class="breeds" id="breeds"></div>
     <label class="chip photo" tabindex="0">📷 תמונה של הכלב שלי<input type="file" id="photo" accept="image/*" hidden></label>
     <div class="legend" id="photoMsg" style="margin:0 0 10px">התמונה נשמרת רק במכשיר הזה.</div>
+    <div class="legend sources">מקורות: מכ״ם <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> (השעה הקרובה) ·
+      תחזית <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) ·
+      יישובים <a href="https://github.com/eladnava/pikud-haoref-api" target="_blank" rel="noopener">pikud-haoref-api</a> (Apache 2.0)</div>
   </details>
-  <div class="actions"><a class="btn" href="https://ims.gov.il/he/RadarSatellite" target="_blank" rel="noopener">📡 פתח מכ״ם</a></div>
   <div class="meta" id="meta"></div>
-  <div class="meta">מקור: מכ״ם RainViewer (השעה הקרובה) ו-Open-Meteo (מודל חיזוי)<br>רשימת יישובים: pikud-haoref-api (Apache 2.0)</div>
 </main>
 
 <script>
@@ -451,7 +467,7 @@
         }
       }
       if (res.shorter) {
-        res.detail += '. אפשר טיול קצר של ' + res.shorter + ' דקות עכשיו' +
+        res.detail = 'גשם צפוי ' + inMins(minsTo(firstWet)) + '. אפשר טיול קצר של ' + res.shorter + ' דקות עכשיו' +
           (res.leaveAt ? ', או לצאת ב-' + fmtTime(res.leaveAt) : '');
       } else {
         res.detail += res.leaveAt ? '. כדאי לצאת ב-' + fmtTime(res.leaveAt) : '. אין כרגע חלון יבש ברור';
@@ -594,17 +610,14 @@
     });
     var radarEnd = 0;
     r.slots.forEach(function(s){ if (s.src === 'radar') radarEnd = s.start + 15 * 60000; });
-    $('legend').textContent = 'המסגרת הלבנה: זמן הטיול שלך. ' + (radarEnd
-      ? '📡 עד ' + fmtTime(radarEnd) + ' לפי המכ״ם' + (radarEnd < r.slots[r.slots.length - 1].start + 15 * 60000 ? ', משם לפי מודל.' : '.')
-      : 'ככל שרחוק יותר, פחות ודאי.');
+    $('legend').textContent = '🐾 יבש · 💧 גשם · מסגרת = הטיול שלך' +
+      (radarEnd ? ' · 📡 מכ״ם עד ' + fmtTime(radarEnd) : '');
   }
 
   function radarLine(d){
     if (d.demo) return '';
-    if (d.radarFailed || !d.radar) return '\nמכ״ם לא זמין כרגע, לפי מודל החיזוי בלבד';
-    var s = '\nמכ״ם מ-' + fmtTime(d.radar.time);
-    if (d.radar.speed) s += ' · הגשם באזור נע ' + d.radar.dir + ' כ-' + d.radar.speed + ' קמ״ש';
-    return s;
+    if (d.radarFailed || !d.radar) return ' · בלי מכ״ם כרגע, לפי תחזית בלבד';
+    return d.radar.speed ? ' · הגשם באזור נע ' + d.radar.dir + ' כ-' + d.radar.speed + ' קמ״ש' : '';
   }
   var okAt = 0, seq = 0;
   function load(){
@@ -614,7 +627,7 @@
       if (mine !== seq) return;
       lastData = d; okAt = Date.now();
       render();
-      $('meta').textContent = 'עודכן ב-' + fmtTime(okAt) + ' · רענון אוטומטי כל 5 דקות' + radarLine(d);
+      $('meta').textContent = 'עודכן ב-' + fmtTime(okAt) + radarLine(d);
     }).catch(function(){
       if (mine !== seq) return;
       // נתונים ישנים (עד 30 דק׳) עדיפים על כלום, אבל מסומנים
