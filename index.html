@@ -86,7 +86,7 @@
     <div class="detail" id="detail"></div>
   </section>
   <section class="card" id="tlcard">
-    <h2>השעתיים הקרובות</h2>
+    <h2 id="tlTitle">השעה הקרובה</h2>
     <div class="timeline" id="timeline"></div>
     <div class="legend">המסגרת הלבנה: זמן הטיול שלך. ככל שרחוק יותר, פחות ודאי.</div>
   </section>
@@ -96,6 +96,8 @@
       <button class="chip" data-walk="20">20 דק׳</button><button class="chip" data-walk="30">30 דק׳</button><button class="chip" data-walk="45">45 דק׳</button></div>
     <div class="row"><span class="name">רגישות</span>
       <button class="chip" data-sens="0.1">גם טפטוף</button><button class="chip" data-sens="0.5">רק גשם ממש</button></div>
+    <div class="row"><span class="name">טווח תחזית</span>
+      <button class="chip" data-hours="1">שעה</button><button class="chip" data-hours="2">שעתיים</button></div>
     <div class="row" style="margin-bottom:8px"><span class="name">הכלב שלי</span></div>
     <div class="breeds" id="breeds"></div>
     <label class="chip photo" tabindex="0">📷 תמונה של הכלב שלי<input type="file" id="photo" accept="image/*" hidden></label>
@@ -109,17 +111,19 @@
 <script>
 (function(){
   var LAT = 32.665, LON = 35.115;      // יקנעם המושבה
-  var SLOTS = 8;                       // 8 x 15 דקות = שעתיים
   var REFRESH_MS = 5 * 60 * 1000;
 
-  var settings = { walk: 30, sens: 0.1 };
+  var settings = { walk: 30, sens: 0.1, hours: 1 };   // ברירת מחדל: שעה קדימה
   try {
     var saved = JSON.parse(localStorage.getItem('dograin') || '{}');
     if (saved.walk) settings.walk = saved.walk;
     if (saved.sens) settings.sens = saved.sens;
+    if (saved.hours === 1 || saved.hours === 2) settings.hours = saved.hours;
     if (saved.breed) settings.breed = saved.breed;
   } catch(e){}
   function saveSettings(){ try { localStorage.setItem('dograin', JSON.stringify(settings)); } catch(e){} }
+  function slotCount(){ return settings.hours * 4; }            // 4 x 15 דקות לכל שעה
+  function rangeText(){ return settings.hours === 2 ? 'שעתיים' : 'שעה'; }
 
   var $ = function(id){ return document.getElementById(id); };
   var lastData = null;
@@ -215,7 +219,7 @@
     var now = Date.now();
     var idx = 0;
     data.slots.forEach(function(s, i){ if (s.start <= now) idx = i; });
-    var slots = data.slots.slice(idx, idx + SLOTS);
+    var slots = data.slots.slice(idx, idx + slotCount());
     var thr = settings.sens;
     var need = Math.ceil(settings.walk / 15);
 
@@ -231,14 +235,14 @@
       res.emoji = '🌧️';
       res.answer = 'יורד גשם עכשיו';
       res.detail = firstDry === -1
-        ? 'צפוי להמשיך לפחות שעתיים'
+        ? 'צפוי להמשיך לפחות ' + rangeText()
         : 'צפוי להיפסק ' + inMins(minsTo(firstDry));
     } else if (firstWet === -1 || minsTo(firstWet) >= settings.walk) {
       res.kind = 'go';
       res.emoji = '🐕';
       res.answer = 'אפשר לצאת';
       res.detail = firstWet === -1
-        ? 'יבש לפחות שעתיים קדימה'
+        ? 'יבש לפחות ' + rangeText() + ' קדימה'
         : 'יבש לאורך ' + settings.walk + ' דקות, גשם צפוי ' + inMins(minsTo(firstWet));
     } else {
       res.kind = 'wait';
@@ -339,7 +343,11 @@
     document.querySelectorAll('[data-sens]').forEach(function(b){
       b.setAttribute('aria-pressed', String(Number(b.dataset.sens) === settings.sens));
     });
-    $('summary').textContent = 'טיול ' + settings.walk + ' דק׳ · ' + (settings.sens < 0.5 ? 'גם טפטוף' : 'רק גשם ממש');
+    document.querySelectorAll('[data-hours]').forEach(function(b){
+      b.setAttribute('aria-pressed', String(Number(b.dataset.hours) === settings.hours));
+    });
+    $('tlTitle').textContent = settings.hours === 2 ? 'השעתיים הקרובות' : 'השעה הקרובה';
+    $('summary').textContent = 'טיול ' + settings.walk + ' דק׳ · ' + (settings.sens < 0.5 ? 'גם טפטוף' : 'רק גשם ממש') + ' · ' + rangeText() + ' קדימה';
   }
   function renderUnknown(){
     document.body.className = '';
@@ -473,6 +481,9 @@
   });
   document.querySelectorAll('[data-sens]').forEach(function(b){
     b.addEventListener('click', function(){ settings.sens = Number(b.dataset.sens); saveSettings(); render(); });
+  });
+  document.querySelectorAll('[data-hours]').forEach(function(b){
+    b.addEventListener('click', function(){ settings.hours = Number(b.dataset.hours); saveSettings(); render(); });
   });
   $('refresh').addEventListener('click', load);
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) load(); });
