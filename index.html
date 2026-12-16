@@ -103,7 +103,7 @@
   <details>
     <summary><span id="summary"></span><span>שינוי ▾</span></summary>
     <div class="row"><span class="name">אורך טיול</span>
-      <button class="chip" data-walk="20">20 דק׳</button><button class="chip" data-walk="30">30 דק׳</button><button class="chip" data-walk="45">45 דק׳</button></div>
+      <button class="chip" data-walk="5">פיפי 5</button><button class="chip" data-walk="10">10 דק׳</button><button class="chip" data-walk="15">15 דק׳</button><button class="chip" data-walk="20">20 דק׳</button><button class="chip" data-walk="30">30 דק׳</button><button class="chip" data-walk="45">45 דק׳</button></div>
     <div class="row"><span class="name">רגישות</span>
       <button class="chip" data-sens="0.1">גם טפטוף</button><button class="chip" data-sens="0.5">רק גשם ממש</button></div>
     <div class="row"><span class="name">טווח תחזית</span>
@@ -541,7 +541,7 @@
       b.setAttribute('aria-pressed', String(Number(b.dataset.hours) === settings.hours));
     });
     $('tlTitle').textContent = settings.hours === 2 ? 'השעתיים הקרובות' : 'השעה הקרובה';
-    $('summary').textContent = 'טיול ' + settings.walk + ' דק׳ · ' + (settings.sens < 0.5 ? 'גם טפטוף' : 'רק גשם ממש') + ' · ' + rangeText() + ' קדימה';
+    $('summary').textContent = (settings.walk === 5 ? 'פיפי 5 דק׳' : 'טיול ' + settings.walk + ' דק׳') + ' · ' + (settings.sens < 0.5 ? 'גם טפטוף' : 'רק גשם ממש') + ' · ' + rangeText() + ' קדימה';
   }
   function renderUnknown(){
     document.body.className = '';
