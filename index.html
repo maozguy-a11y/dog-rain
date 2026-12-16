@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>אפשר לצאת עם הכלב?</title>
+<meta name="claude:search" content="A small Hebrew weather page that answers one question: is it dry enough to walk the dog now. It shows a big yes/wait/raining answer, a two-hour rain timeline in 15-minute bars, walk-length and sensitivity settings, and a link to a radar site. Similar to a rain-nowcast or umbrella-check app.">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="גשם?">
+<style>
+  :root{
+    --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --muted:#94a3b8;
+    --go:#16a34a; --wait:#d97706; --rain:#2563eb; --bar:#334155;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+    padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));
+    min-height:100vh;
+  }
+  main{max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:14px}
+  h1{font-size:16px; font-weight:600; color:var(--muted); margin:4px 0 0}
+  .status{
+    border-radius:24px; padding:28px 20px; text-align:center;
+    background:var(--card); transition:background .3s;
+  }
+  .status.go{background:var(--go)}
+  .status.wait{background:var(--wait)}
+  .status.rain{background:var(--rain)}
+  .emoji{font-size:64px; line-height:1}
+  .answer{font-size:34px; font-weight:800; margin:10px 0 6px}
+  .detail{font-size:18px; opacity:.95}
+  .card{background:var(--card); border-radius:20px; padding:16px}
+  .card h2{font-size:14px; color:var(--muted); font-weight:600; margin:0 0 12px}
+  .timeline{display:flex; gap:6px; align-items:flex-end; height:120px}
+  .slot{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:6px}
+  .bar{width:100%; border-radius:8px 8px 4px 4px; background:var(--bar); min-height:6px}
+  .bar.has{background:var(--rain)}
+  .lbl{font-size:11px; color:var(--muted); direction:ltr; white-space:nowrap}
+  .legend{font-size:12px; color:var(--muted); margin-top:10px}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+  .row .name{font-size:13px; color:var(--muted); min-width:84px}
+  .chip{
+    background:var(--bar); color:var(--text); border:0; border-radius:999px;
+    padding:9px 16px; font-size:15px; cursor:pointer;
+  }
+  .chip[aria-pressed="true"]{background:var(--text); color:var(--bg); font-weight:700}
+  .actions{display:flex; gap:10px}
+  .btn{
+    flex:1; text-align:center; text-decoration:none; background:var(--card); color:var(--text);
+    border:0; border-radius:16px; padding:14px; font-size:16px; cursor:pointer;
+  }
+  .meta{font-size:12px; color:var(--muted); text-align:center; line-height:1.6}
+  .demo{background:#7c2d12; color:#fed7aa; border-radius:12px; padding:10px 12px; font-size:13px; display:none}
+  .demo.on{display:block}
+</style>
+</head>
+<body>
+<main>
+  <h1>יקנעם המושבה · טיול עם הכלב</h1>
+
+  <div class="demo" id="demo">מצב הדגמה: לא הצלחתי למשוך נתונים חיים, אז זה מידע לדוגמה בלבד.</div>
+
+  <section class="status" id="status" aria-live="polite">
+    <div class="emoji" id="emoji">⏳</div>
+    <div class="answer" id="answer">בודק...</div>
+    <div class="detail" id="detail"></div>
+  </section>
+
+  <section class="card">
+    <h2>השעתיים הקרובות (ככל שרחוק יותר, פחות ודאי)</h2>
+    <div class="timeline" id="timeline"></div>
+    <div class="legend">כל פס הוא 15 דקות. פס כחול הוא גשם צפוי, וגובהו הוא העוצמה.</div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:12px">
+      <span class="name">אורך טיול</span>
+      <button class="chip" data-walk="20">20 דק׳</button>
+      <button class="chip" data-walk="30">30 דק׳</button>
+      <button class="chip" data-walk="45">45 דק׳</button>
+    </div>
+    <div class="row">
+      <span class="name">רגישות</span>
+      <button class="chip" data-sens="0.1">גם טפטוף</button>
+      <button class="chip" data-sens="0.5">רק גשם ממש</button>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button class="btn" id="refresh">רענן</button>
+    <a class="btn" href="https://ims.gov.il/he/RadarSatellite" target="_blank" rel="noopener">פתח מכ״ם</a>
+  </div>
+
+  <div class="meta" id="meta"></div>
+  <div class="meta">מקור הנתונים: Open-Meteo (מודלי חיזוי, לא מכ״ם). לבדיקה מדויקת יותר, כשהתחזית גבולית, עדיף להסתכל במכ״ם.</div>
+</main>
+
+<script>
+(function(){
+  var LAT = 32.665, LON = 35.115;      // יקנעם המושבה
+  var SLOTS = 8;                       // 8 x 15 דקות = שעתיים
+  var REFRESH_MS = 5 * 60 * 1000;
+
+  var settings = { walk: 30, sens: 0.1 };
+  try {
+    var saved = JSON.parse(localStorage.getItem('dograin') || '{}');
+    if (saved.walk) settings.walk = saved.walk;
+    if (saved.sens) settings.sens = saved.sens;
+  } catch(e){}
+  function saveSettings(){ try { localStorage.setItem('dograin', JSON.stringify(settings)); } catch(e){} }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var lastData = null;
+
+  function fmtTime(ms){
+    var d = new Date(ms);
+    return d.toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'});
+  }
+
+  // ---- נתונים ----
+  function fetchLive(){
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
+      '&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=12&timezone=Asia%2FJerusalem';
+    var ctrl = new AbortController();
+    var timer = setTimeout(function(){ ctrl.abort(); }, 10000);
+    return fetch(url, {signal: ctrl.signal}).then(function(r){
+      clearTimeout(timer);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(j){
+      var m = j.minutely_15;
+      if (!m || !m.time) throw new Error('no data');
+      var off = (j.utc_offset_seconds || 0) * 1000;
+      var slots = m.time.map(function(t, i){
+        return { start: Date.parse(t + 'Z') - off, mm: m.precipitation[i] || 0 };
+      });
+      return { slots: slots, demo: false };
+    });
+  }
+
+  function demoData(){
+    var now = Date.now();
+    var base = Math.floor(now / 900000) * 900000 - 900000;
+    var pattern = [0,0,0,0,0.3,0.8,0.4,0.1,0,0,0,0]; // גשם מתחיל בעוד ~40 דק׳
+    return { demo: true, slots: pattern.map(function(mm, i){ return { start: base + i*900000, mm: mm }; }) };
+  }
+
+  // ---- לוגיקה ----
+  function analyze(data){
+    var now = Date.now();
+    var idx = 0;
+    data.slots.forEach(function(s, i){ if (s.start <= now) idx = i; });
+    var slots = data.slots.slice(idx, idx + SLOTS);
+    var thr = settings.sens;
+    var need = Math.ceil(settings.walk / 15);
+
+    var wet = slots.map(function(s){ return s.mm >= thr; });
+    var firstWet = wet.indexOf(true);
+    var res = { slots: slots, wet: wet };
+
+    function minsTo(i){ return Math.max(0, Math.round((slots[i].start - now) / 60000)); }
+
+    if (wet[0]) {
+      var firstDry = wet.indexOf(false);
+      res.kind = 'rain';
+      res.emoji = '🌧️';
+      res.answer = 'יורד גשם עכשיו';
+      res.detail = firstDry === -1
+        ? 'צפוי להמשיך לפחות שעתיים'
+        : 'צפוי להיפסק בעוד כ-' + minsTo(firstDry) + ' דקות';
+    } else if (firstWet === -1 || minsTo(firstWet) >= settings.walk) {
+      res.kind = 'go';
+      res.emoji = '🐕';
+      res.answer = 'אפשר לצאת';
+      res.detail = firstWet === -1
+        ? 'יבש לפחות שעתיים קדימה'
+        : 'יבש לאורך ' + settings.walk + ' דקות, גשם צפוי בעוד כ-' + minsTo(firstWet) + ' דקות';
+    } else {
+      res.kind = 'wait';
+      res.emoji = '☂️';
+      res.answer = 'כדאי לחכות';
+      res.detail = 'גשם צפוי בעוד כ-' + minsTo(firstWet) + ' דקות, לפני שהטיול ייגמר';
+    }
+    return res;
+  }
+
+  // ---- תצוגה ----
+  function render(){
+    if (!lastData) return;
+    var r = analyze(lastData);
+    $('status').className = 'status ' + r.kind;
+    $('emoji').textContent = r.emoji;
+    $('answer').textContent = r.answer;
+    $('detail').textContent = r.detail;
+    $('demo').className = 'demo' + (lastData.demo ? ' on' : '');
+
+    var tl = $('timeline');
+    tl.innerHTML = '';
+    r.slots.forEach(function(s, i){
+      var col = document.createElement('div'); col.className = 'slot';
+      var bar = document.createElement('div');
+      var h = Math.min(100, 6 + (s.mm / 1.5) * 94);
+      bar.className = 'bar' + (r.wet[i] ? ' has' : '');
+      bar.style.height = h + '%';
+      // ככל שרחוק יותר, הצבע דהוי יותר
+      var minsAhead = i * 15;
+      bar.style.opacity = minsAhead < 60 ? 1 : (minsAhead < 90 ? 0.65 : 0.4);
+      var lbl = document.createElement('div'); lbl.className = 'lbl';
+      lbl.textContent = i === 0 ? 'עכשיו' : fmtTime(s.start);
+      col.appendChild(bar); col.appendChild(lbl); tl.appendChild(col);
+    });
+
+    document.querySelectorAll('[data-walk]').forEach(function(b){
+      b.setAttribute('aria-pressed', String(Number(b.dataset.walk) === settings.walk));
+    });
+    document.querySelectorAll('[data-sens]').forEach(function(b){
+      b.setAttribute('aria-pressed', String(Number(b.dataset.sens) === settings.sens));
+    });
+  }
+
+  function load(){
+    $('meta').textContent = 'מרענן...';
+    fetchLive().catch(function(){ return demoData(); }).then(function(d){
+      lastData = d;
+      render();
+      $('meta').textContent = (d.demo ? 'נתוני הדגמה' : 'עודכן ב-' + fmtTime(Date.now())) + ' · רענון אוטומטי כל 5 דקות';
+    });
+  }
+
+  document.querySelectorAll('[data-walk]').forEach(function(b){
+    b.addEventListener('click', function(){ settings.walk = Number(b.dataset.walk); saveSettings(); render(); });
+  });
+  document.querySelectorAll('[data-sens]').forEach(function(b){
+    b.addEventListener('click', function(){ settings.sens = Number(b.dataset.sens); saveSettings(); render(); });
+  });
+  $('refresh').addEventListener('click', load);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) load(); });
+
+  load();
+  setInterval(load, REFRESH_MS);
+})();
+</script>
+</body>
+</html>
