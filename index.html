@@ -46,6 +46,8 @@
   /* ממסך הבית: הגוף ממלא בדיוק את המסך (position:fixed), בלי תלות במדידת גובה. אם התוכן ארוך (הגדרות) הוא נגלל בפנים */
   html.standalone,html.standalone body{height:100%;overflow:hidden}
   html.standalone body{position:fixed;top:0;left:0;right:0;height:var(--app-h,100%);min-height:0;overflow-y:auto;overscroll-behavior:none;-webkit-overflow-scrolling:touch}
+  /* באפליקציה, iOS מטשטש רצועה מתחת לשורת המצב: מורידים את הכפתורים העליונים מתחתיה */
+  html.standalone body{padding-top:calc(env(safe-area-inset-top) + 18px)}
   header{display:flex;justify-content:space-between;align-items:center;font-size:14px}
   h1{font-size:14px;font-weight:600;margin:0}
   button,summary,.link{font:inherit;color:inherit;cursor:pointer}
