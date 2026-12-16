@@ -21,7 +21,9 @@
   body{margin:0;min-height:100vh;min-height:100dvh;color:var(--text);background:var(--sky2) linear-gradient(180deg,var(--sky1),var(--sky2)) fixed;
     font-family:Rubik,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
     padding:max(14px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom))}
-  main{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+  main{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:12px;flex:1 0 auto;width:100%}
+  /* השטח הפנוי מתחלק: הכלב והתשובה מתמרכזים, במקום פס ריק למטה. svh = בלי הסרגלים של ספארי */
+  body{display:flex;flex-direction:column;min-height:100svh}
   header{display:flex;justify-content:space-between;align-items:center;font-size:14px}
   h1{font-size:14px;font-weight:600;margin:0}
   button,summary,.link{font:inherit;color:inherit;cursor:pointer}
@@ -29,20 +31,22 @@
   body{padding-left:max(16px,env(safe-area-inset-left))!important;padding-right:max(16px,env(safe-area-inset-right))!important}
   .status.stale{opacity:.45}                            /* תשובה ישנה בזמן רענון אחרי חזרה לאפליקציה */
   .retry{display:block;margin:12px auto 0;background:#fff;color:var(--ink);border:0;border-radius:14px;min-height:48px;padding:10px 28px;font-weight:700;font-size:17px}
-  .walks{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;flex:1}
+  .walks{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;flex:1}
+  #legend{text-align:start;font-size:12px;margin-top:10px;line-height:1.6}
+  #legend span{white-space:nowrap}                    /* פריט שלא נכנס עובר שלם לשורה הבאה */
   .walks .chip{padding:8px 0;min-width:0}
   .quick{display:flex;gap:6px;align-items:center}
   .gear{padding:8px 10px;font-size:17px}
   .gear[aria-expanded="true"]{background:#fff}
-  .src{font-size:13px;margin-top:3px;opacity:.9;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+  .src{font-size:13px;margin-top:6px;opacity:.9;text-shadow:0 1px 2px rgba(0,0,0,.35)}
   .src:empty{display:none}
   .card h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
   .wx{font-weight:600;white-space:nowrap}
   .welcome{font-size:18px;margin:0 0 10px}
   .drop.fc{border:1.5px dashed rgba(255,255,255,.6)}   /* משבצת לפי תחזית, לא לפי המכ״ם */
-  .status{text-align:center}
+  .status{text-align:center;margin-block:auto}
   /* גובה הכלב לפי גובה המסך, כדי שהכול ייכנס בלי גלילה */
-  #dog{display:block;height:clamp(140px,24vh,220px);height:clamp(140px,24svh,220px);aspect-ratio:200/220;width:auto;margin:0 auto;background:none;border:0;padding:0}
+  #dog{display:block;height:clamp(140px,26vh,220px);height:clamp(140px,26svh,220px);aspect-ratio:200/220;width:auto;margin:0 auto;background:none;border:0;padding:0}
   .tools{display:flex;gap:6px}
   .tools .pill{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
   .sources{margin:0 0 12px;line-height:1.6}
@@ -62,22 +66,22 @@
   #dog.wag > svg{animation:wag .6s ease}
   @keyframes wag{25%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}75%{transform:rotate(-4deg)}}
   .say{display:inline-block;background:#fff;color:var(--ink);border-radius:18px;padding:7px 14px;font-size:14px;font-weight:600;min-height:34px}
-  .answer{font-size:44px;font-weight:800;line-height:1.1;margin:6px 0 2px}
+  .answer{font-size:44px;font-weight:800;line-height:1.1;margin:8px 0 4px}
   .detail{font-size:17px;line-height:1.35;min-height:24px;white-space:pre-line}
   /* סימן ליד התשובה, כדי שהמצבים לא יהיו תלויים רק בצבע */
   body.go .answer::before{content:"✓ "}
   body.wait .answer::before{content:"⏳ ";font-size:.7em}
   body.rain .answer::before{content:"☔ ";font-size:.7em}
-  .card{background:rgba(0,0,0,.24);border-radius:20px;padding:12px 14px}
-  .card h2{font-size:13px;font-weight:600;margin:0 0 10px}
-  .timeline{display:flex;gap:4px}
+  .card{background:rgba(0,0,0,.24);border-radius:20px;padding:14px 16px}
+  .card h2{font-size:13px;font-weight:600;margin:0 0 8px}
+  .timeline{display:flex;gap:8px}
   .slot{flex:1;text-align:center;min-width:0}
   .drop{height:40px;border-radius:10px;background:rgba(255,255,255,.2);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:17px}
   .drop i{position:absolute;bottom:0;left:0;right:0;background:#1d4ed8}
   .drop b{position:relative;font-weight:400;letter-spacing:-3px;line-height:1}
   .drop b.n2{font-size:14px}.drop b.n3{font-size:12px}   /* 1–3 טיפות לפי עוצמת הגשם */
   .slot.walk .drop{outline:2px solid #fff;outline-offset:-2px}
-  .lbl{font-size:12px;font-weight:600;margin-top:4px;direction:ltr;white-space:nowrap}
+  .lbl{font-size:12px;font-weight:600;margin-top:6px;direction:ltr;white-space:nowrap}
   .legend{font-size:13px;margin-top:8px}
   .legend,.meta,.lbl{text-shadow:0 1px 2px rgba(0,0,0,.35)}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
@@ -762,8 +766,10 @@
     });
     var radarEnd = 0;
     r.slots.forEach(function(s){ if (s.src === 'radar') radarEnd = s.start + 15 * 60000; });
-    $('legend').textContent = '🐾 יבש · 💧 טפטוף · 💧💧💧 חזק · מסגרת = הטיול' +
-      (lastData.demo ? '' : radarEnd ? ' · מקווקו = תחזית' : ' · הכול לפי תחזית');
+    var items = ['🐾 יבש', '💧 טפטוף', '💧💧💧 חזק', 'מסגרת = הטיול'];
+    if (!lastData.demo) items.push(radarEnd ? 'מקווקו = תחזית' : 'הכול לפי תחזית');
+    // כל פריט לא נשבר; המפריד צמוד לפריט שאחריו, כך שאין "·" מיותם בסוף שורה
+    $('legend').innerHTML = items.map(function(x, i){ return '<span>' + (i ? '· ' : '') + x + '</span>'; }).join(' ');
   }
 
   function radarLine(d){
