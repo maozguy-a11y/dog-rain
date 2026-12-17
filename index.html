@@ -369,7 +369,8 @@
     return (palMap[key] = best);
   }
   // dBZ למ״מ לשעה (מרשל-פלמר). מתחת ל-10 dBZ זה רעש או טפטוף שלא מגיע לקרקע.
-  function mmPerHour(dbz){ return dbz < 10 ? 0 : Math.pow(Math.pow(10, dbz / 10) / 200, 1 / 1.6); }
+  // מתחת ל-15 dBZ (כ-0.3 מ״מ לשעה) זה בדרך כלל הד חלש שלא מגיע לקרקע, וגם במכ״ם של השירות המטאורולוגי לא נראה כגשם
+  function mmPerHour(dbz){ return dbz < 15 ? 0 : Math.pow(Math.pow(10, dbz / 10) / 200, 1 / 1.6); }
   function worldPx(lat, lon){
     var n = 256 * Math.pow(2, RADAR_Z), s = Math.sin(lat * Math.PI / 180);
     return { x: (+lon + 180) / 360 * n, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n };
@@ -497,7 +498,7 @@
       });
     });
   }
-  if (/[?&]debug\b/.test(location.search)) window.__radar = { radarGrid: radarGrid, radarMotion: radarMotion, radarAt: radarAt, worldPx: worldPx };
+  if (/[?&]debug\b/.test(location.search)) window.__radar = { radarGrid: radarGrid, radarMotion: radarMotion, radarAt: radarAt, worldPx: worldPx, data: function(){ return lastData; }, analyze: function(d){ return analyze(d || lastData); } };
   // ---- משבצות של 10 דקות ----
   // התחזית (Open-Meteo) מגיעה ברבעי שעה. משבצת של 10 דקות מקבלת את הרבע שעה שהיא נופלת בו
   // (ואם היא חוצה שניים, את החזק מביניהם). המכ״ם, בטווח שלו, ממלא את המשבצות בנתון אמיתי של 10 דקות.
