@@ -125,9 +125,6 @@
   .drop b{position:relative;font-weight:400;letter-spacing:-3px;line-height:1}
   .drop b.n2{font-size:14px}.drop b.n3{font-size:12px}   /* 1–3 טיפות לפי עוצמת הגשם */
   /* "עכשיו" כשהגשם מתחיל בתוך הרבע שעה: יבש בצד הימני, רטוב משם */
-  .drop.split{justify-content:flex-start}
-  .drop.split>span{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
-  .drop.split .wetp{flex:1;border-inline-start:1.5px dashed rgba(255,255,255,.55)}
   /* "אולי": תחזית לגשם שהמכ״ם כבר הראה שמגזימה. טיפה חיוורת עם סימן שאלה */
   .drop.maybe b{opacity:.55;font-size:12px}
   /* מסגרת הטיול מצוירת מעל המילוי הכחול, כדי שלא תוסתר כשיורד גשם */
@@ -904,23 +901,17 @@
       var col = document.createElement('div'); col.className = 'slot' + (s.inWalk ? ' walk' : '');
       var when = i === 0 ? 'עכשיו' : fmtTime(s.start);
       col.setAttribute('role', 'listitem');
-      // "עכשיו" כשהגשם מתחיל בתוך המשבצת ולא ממש עכשיו: חצי יבש, חצי רטוב
-      var left = (s.end - Date.now()) / 60000, sp = null;
-      if (i === 0 && lv && !r.rainNow && r.minsWet > 2 && r.minsWet < left) sp = { dry: r.minsWet, total: left, word: r.word };
-      col.setAttribute('aria-label', sp
-        ? 'עכשיו: יבש, ' + sp.word + ' בעוד כ-' + sp.dry + ' דקות' + (s.inWalk ? ', בזמן הטיול' : '')
+      // "עכשיו" כשהגשם מתחיל בתוכה ולא ממש עכשיו: מצוירת רטובה, כמו כל משבצת. מתי בדיוק — כתוב מתחת לתשובה
+      var soonNow = i === 0 && lv && !r.rainNow && r.minsWet > 2;
+      col.setAttribute('aria-label', soonNow
+        ? 'עכשיו: ' + r.word + ' בעוד כ-' + r.minsWet + ' דקות' + (s.inWalk ? ', בזמן הטיול' : '')
         : when + ', ' + (s.level === null ? 'אין נתון' : lv ? RAIN_WORD[lv] : s.maybe ? 'אולי טפטוף, לפי תחזית בלבד' : 'יבש') + (s.inWalk ? ', בזמן הטיול' : ''));
       var box = document.createElement('div'); box.setAttribute('aria-hidden', 'true');
-      box.className = 'drop' + (!lastData.demo && !s.radar ? ' fc' : '') + (sp ? ' split' : '') + (s.maybe ? ' maybe' : '');   // מקווקו = תחזית
+      box.className = 'drop' + (!lastData.demo && !s.radar ? ' fc' : '') + (s.maybe ? ' maybe' : '');   // מקווקו = תחזית
       // ככל שרחוק יותר, פחות ודאי: דוהה בהדרגה עד 40% אחרי שעתיים
       var ahead = Math.max(0, (s.start - Date.now()) / 60000);
       box.style.opacity = Math.max(0.4, 1 - ahead / 200).toFixed(2);
-      if (sp) {
-        // ימין = עכשיו (יבש), שמאל = מתי שהגשם מתחיל, ברוחב לפי הדקות
-        var dryW = Math.round(Math.min(80, Math.max(20, sp.dry / sp.total * 100)));
-        box.innerHTML = '<span class="dryp" style="width:' + dryW + '%"><b>🐾</b></span>' +
-          '<span class="wetp"><i style="height:' + [0, 35, 65, 100][lv] + '%"></i><b class="' + (lv > 1 ? 'n' + lv : '') + '">' + '💧💧💧'.slice(0, lv * 2) + '</b></span>';
-      } else if (lv) {
+      if (lv) {
         var fill = document.createElement('i');
         fill.style.height = [0, 35, 65, 100][lv] + '%';
         box.appendChild(fill);
@@ -929,7 +920,7 @@
       var icon = document.createElement('b');
       icon.textContent = s.level === null ? '?' : lv ? '💧💧💧'.slice(0, lv * 2) : s.maybe ? '💧?' : '🐾';
       if (lv > 1) icon.className = 'n' + lv;
-      if (!sp) box.appendChild(icon);
+      box.appendChild(icon);
       var lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.setAttribute('aria-hidden', 'true');
       lbl.textContent = when;
       col.appendChild(box); col.appendChild(lbl); tl.appendChild(col);
