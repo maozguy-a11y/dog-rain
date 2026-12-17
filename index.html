@@ -113,7 +113,8 @@
   .drop.split{justify-content:flex-start}
   .drop.split>span{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
   .drop.split .wetp{flex:1;border-inline-start:1.5px dashed rgba(255,255,255,.55)}
-  .slot.walk .drop{outline:2px solid #fff;outline-offset:-2px}
+  /* מסגרת הטיול מצוירת מעל המילוי הכחול, כדי שלא תוסתר כשיורד גשם */
+  .slot.walk .drop::after{content:'';position:absolute;inset:0;border:2px solid #fff;border-radius:inherit;pointer-events:none;z-index:2}
   .lbl{font-size:12px;font-weight:600;margin-top:6px;direction:ltr;white-space:nowrap}
   .legend{font-size:13px;margin-top:8px}
   .legend,.meta,.lbl{text-shadow:0 1px 2px rgba(0,0,0,.35)}
@@ -139,6 +140,11 @@
   .demo.on{display:block}
   [hidden]{display:none!important}
   /* מסכים נמוכים (אייפון SE, ספארי עם סרגלים): הכול נשאר במסך אחד */
+  /* מסך בינוני (ספארי באייפון) + כפתור "הצג שעתיים": כלב קצת קטן יותר, בלי בועת דיבור */
+  @media (max-height:800px){
+    body:has(#more2:not([hidden])) #dog{height:clamp(110px,20svh,160px)}
+    body:has(#more2:not([hidden])) .say{display:none}
+  }
   @media (max-height:700px){
     #dog{height:clamp(100px,19svh,150px)}
     .answer{font-size:36px;margin:4px 0 0}
@@ -221,7 +227,7 @@
   }
   function walkMin(){ return settings.walks[period()]; }
   // כל טיפה נחשבת: מעל 0.2 מ״מ לשעה זה רטוב. העוצמה מוצגת בטיפות במקום הגדרת רגישות.
-  var WET_MM = 0.05;                        // מ״מ ל-15 דקות
+  var WET_MM = 0.05;                        // מ״מ ל-15 דקות (=0.2 מ״מ לשעה). גם משבצות 10 הדקות נמדדות ביחידות האלה
   function rainLevel(mm){                   // 0 יבש, 1 טפטוף (<1 מ״מ/ש), 2 גשם (<4), 3 גשם חזק
     return mm < WET_MM ? 0 : mm < 0.25 ? 1 : mm < 1 ? 2 : 3;
   }
@@ -235,7 +241,7 @@
     if (saved.breed) settings.breed = saved.breed;
   } catch(e){}
   function saveSettings(){ try { localStorage.setItem('dograin', JSON.stringify(settings)); } catch(e){} }
-  function slotCount(){ return settings.hours * 4; }            // 4 x 15 דקות לכל שעה
+  function slotCount(){ return settings.hours * 6; }            // 6 x 10 דקות לכל שעה
   function rangeText(){ return settings.hours === 2 ? 'שעתיים' : 'שעה'; }
 
   var $ = function(id){ return document.getElementById(id); };
@@ -473,29 +479,52 @@
     });
   }
   if (/[?&]debug\b/.test(location.search)) window.__radar = { radarGrid: radarGrid, radarMotion: radarMotion, radarAt: radarAt, worldPx: worldPx };
-  // מחליף את תחזית המודל במכ״ם לטווח הקרוב
+  // ---- משבצות של 10 דקות ----
+  // התחזית (Open-Meteo) מגיעה ברבעי שעה. משבצת של 10 דקות מקבלת את הרבע שעה שהיא נופלת בו
+  // (ואם היא חוצה שניים, את החזק מביניהם). המכ״ם, בטווח שלו, ממלא את המשבצות בנתון אמיתי של 10 דקות.
+  // mm של משבצת נשאר באותן יחידות כמו קודם (מ״מ ל-15 דקות = עוצמה), כדי שהספים לא ישתנו
+  var SLOT = 10 * 60000, Q = 15 * 60000;
+  function buildGrid(slots, radar){
+    var now = Date.now(), grid = [], used = 0;
+    if (!slots || !slots.length) return { grid: grid, used: 0 };
+    var end = slots[slots.length - 1].start + Q;
+    var t0 = Math.max(Math.floor(now / SLOT) * SLOT, Math.ceil(slots[0].start / SLOT) * SLOT);
+    for (var t = t0; t + SLOT <= end; t += SLOT) {
+      var ov = slots.filter(function(s){ return s.start < t + SLOT && s.start + Q > t; });
+      if (!ov.length) continue;
+      var mm = ov.some(function(s){ return s.mm === null; }) ? null : Math.max.apply(null, ov.map(function(s){ return s.mm; }));
+      var sub = [];
+      ov.forEach(function(s){ (s.sub || []).forEach(function(x){ if (x.t >= t && x.t < t + SLOT) sub.push(x); }); });
+      grid.push({ start: t, mm: mm, sub: sub.length ? sub : null,
+        src: ov.every(function(s){ return s.src === 'radar'; }) ? 'radar' : 'model' });
+    }
+    if (radar) {
+      // הטווח נספר מעכשיו, לא מזמן התמונה. בלי תנועה מדידה (מעט גשם, או מכ״ם מושבת ששולח תמונות ריקות):
+      // המכ״ם לא יכול "לייבש" את המודל, רק להוסיף גשם שהוא רואה
+      var horizon = radar.v ? RADAR_MAX_LEAD : 30;
+      grid.forEach(function(g){
+        var from = Math.max(g.start, now), to = g.start + SLOT;
+        if (to <= now) return;
+        // דגימה כל 5 דקות בתוך המשבצת (וגם רגע לפני הסוף): כך רואים גם הפסקה קצרה בגשם
+        var pts = [];
+        for (var u = from; u < to; u += 5 * 60000) pts.push(u);
+        if (to - pts[pts.length - 1] > 3 * 60000) pts.push(to - 60000);
+        if ((pts[pts.length - 1] - now) / 60000 > horizon) return;   // המשבצת הזו נשארת לפי התחזית
+        var vals = pts.map(function(p){ return radarAt(radar.grid, radar.v, Math.max(0, (p - radar.time) / 60000)); });
+        if (vals.some(function(x){ return x === null; })) return;
+        var mm = Math.max.apply(null, vals) / 4;         // מ״מ לשעה -> אותן יחידות כמו התחזית
+        if (!radar.v && g.mm !== null && g.mm > mm) return;   // המודל רטוב יותר: נשאר המודל
+        g.mm = mm; g.src = 'radar'; used++;
+        g.sub = pts.map(function(p, k){ return { t: p, mm: vals[k] / 4 }; });
+      });
+    }
+    return { grid: grid, used: used };
+  }
+  // מחבר את התחזית והמכ״ם למשבצות של 10 דקות
   function mergeRadar(data, radar){
-    if (!radar) return data;
-    // הטווח נספר מעכשיו, לא מזמן התמונה. בלי תנועה מדידה (מעט גשם, או מכ״ם מושבת ששולח תמונות ריקות):
-    // המכ״ם לא יכול "לייבש" את המודל, רק להוסיף גשם שהוא רואה
-    var horizon = radar.v ? RADAR_MAX_LEAD : 30;
-    var now = Date.now(), used = 0;
-    data.slots.forEach(function(s){
-      var from = Math.max(s.start, now), to = s.start + 15 * 60000;
-      if (to <= now) return;
-      // דגימה כל 5 דקות: כך "גשם בעוד 12 דקות" מדויק יותר מהמשבצת של רבע שעה
-      var vals = [], sub = [];
-      for (var t = from; t <= to; t += 5 * 60000) {
-        if ((t - now) / 60000 > horizon) return;       // הסלוט הזה נשאר לפי המודל
-        var x = radarAt(radar.grid, radar.v, Math.max(0, (t - radar.time) / 60000));
-        vals.push(x); sub.push({ t: t, mm: x === null ? null : x / 4 });
-      }
-      if (!vals.length || vals.some(function(x){ return x === null; })) return;
-      var mm = Math.max.apply(null, vals) / 4;         // מ״מ לשעה -> מ״מ ל-15 דקות
-      if (!radar.v && s.mm !== null && s.mm > mm) return;   // המודל רטוב יותר: נשאר המודל
-      s.mm = mm; s.sub = sub; s.src = 'radar'; used++;
-    });
-    data.radar = { time: radar.time, used: used, speed: radar.speed, dir: radar.dir, near: radar.near };
+    var b = buildGrid(data.slots, radar);
+    data.grid = b.grid;
+    if (radar) data.radar = { time: radar.time, used: b.used, speed: radar.speed, dir: radar.dir, near: radar.near };
     return data;
   }
 
@@ -523,20 +552,26 @@
   function demoData(){
     var base = Math.floor(Date.now() / 900000) * 900000 - 900000;
     var p = { go:[0,0,0,0,0,0,0,0,0,0,0,0], wait:[0,0,0.6,1.1,0.1,0,0,0,0,0,0,0], rain:[0.8,1.2,0.3,0.1,0,0,0,0,0,0,0,0],
-              soon:[0,0.2,0.2,0,0,0,0,0,0,0,0,0], storm:[1.5,1.2,1.4,0.9,0.8,1.1,0.6,0.5,0.7,0.4,0.6,0.3] }[DEMO];
+              soon:[0,0,0,0,0,0,0,0,0,0,0,0], gap:[0.3,0.3,0.3,0.3,0,0,0,0,0,0,0,0], storm:[1.5,1.2,1.4,0.9,0.8,1.1,0.6,0.5,0.7,0.4,0.6,0.3] }[DEMO];
     var d = { demo: true, temp: { t: 13.6, feels: 11.2, wind: 18 },
       radar: DEMO === 'go' ? { time: Date.now(), near: { km: 3, from: 'ממערב', coming: true } } : null,
       slots: p.map(function(mm, i){ return { start: base + i*900000, mm: mm }; }) };
-    if (DEMO === 'soon') {   // טפטוף שמתחיל באמצע הרבע שעה הנוכחי, כמו בדגימות המכ״ם
-      var now = Date.now(), t0 = now - 60000 - 900000;
-      d.slots.forEach(function(s, i){ s.start = t0 + i * 900000; });
-      d.slots[1].sub = [0, 0.2, 0.2].map(function(mm, k){ return { t: now + k * 7 * 60000, mm: mm }; });
+    d.grid = buildGrid(d.slots, null).grid;
+    if (DEMO === 'soon') {   // טפטוף שמתחיל באמצע המשבצת הנוכחית, כמו בדגימות המכ״ם
+      var now = Date.now(), t0 = now - 60000;
+      d.grid.forEach(function(g, i){ g.start = t0 + i * SLOT; });
+      d.grid[0].mm = 0.2;
+      d.grid[0].sub = [0, 0.2].map(function(mm, k){ return { t: now + k * 5 * 60000, mm: mm }; });
+    }
+    if (DEMO === 'gap') {    // גשם עם הפסקה של רבע שעה, כמו שראינו בבוקר
+      [0.3, 0.3, 0, 0, 0.3, 0.3].forEach(function(mm, i){ if (d.grid[i]) { d.grid[i].mm = mm; d.grid[i].src = 'radar'; } });
+      d.radar = { time: Date.now(), used: 6 };
     }
     return d;
   }
   function getData(){
     if (DEMO === 'error') return Promise.reject(new Error('demo'));
-    if (DEMO === 'go' || DEMO === 'wait' || DEMO === 'rain' || DEMO === 'soon' || DEMO === 'storm') return Promise.resolve(demoData());
+    if (/^(go|wait|rain|soon|storm|gap)$/.test(DEMO || '')) return Promise.resolve(demoData());
     return getPoint().then(function(pt){
       locUI(pt.here, pt.msg);
       // המכ״ם לא חובה: אם הוא נכשל, ממשיכים עם המודל בלבד
@@ -557,10 +592,11 @@
   // ---- לוגיקה ----
   function analyze(data){
     var now = Date.now();
+    if (!data.grid) data.grid = buildGrid(data.slots, null).grid;   // נתונים שמורים מגרסה קודמת
     var idx = 0;
-    data.slots.forEach(function(s, i){ if (s.start <= now) idx = i; });
-    var slots = data.slots.slice(idx, idx + slotCount());
-    var walk = walkMin(), need = Math.ceil(walk / 15);
+    data.grid.forEach(function(s, i){ if (s.start <= now) idx = i; });
+    var slots = data.grid.slice(idx, idx + slotCount());
+    var walk = walkMin(), need = Math.ceil(walk / 10);   // כמה משבצות של 10 דקות הטיול מכסה
     var walkEnd = now + walk * 60000;
 
     // המסגרת הלבנה וההחלטה משתמשות באותו כלל: כל סלוט שמתחיל לפני סוף הטיול
@@ -572,7 +608,7 @@
 
     // אין נתון לזמן הטיול (או שהנתונים השמורים כבר לא מגיעים עד סוף הטיול): לא מנחשים "יבש"
     var last = slots[slots.length - 1];
-    if (!slots.length || last.start + 15 * 60000 < walkEnd ||
+    if (!slots.length || last.start + SLOT < walkEnd ||
         slots.some(function(s, i){ return inWalk[i] && s.mm === null; })) {
       res.kind = 'none'; return res;
     }
@@ -587,11 +623,7 @@
     var rainNow = firstWet === 0 && minsWet <= 2;
     var word = firstWet === -1 ? '' : RAIN_WORD[level[firstWet]];
     res.decider = firstWet !== -1 && firstWet < slots.length ? firstWet : 0;
-    // המשבצת "עכשיו" מכסה עד סוף הרבע שעה. אם הגשם מתחיל בתוכה ולא עכשיו: מחלקים אותה ליבש ואז רטוב
-    if (firstWet === 0 && minsWet > 2) {
-      var left = (slots[0].start + 15 * 60000 - now) / 60000;
-      if (left > minsWet) res.split0 = { dry: minsWet, total: left, word: word };
-    }
+    res.minsWet = minsWet; res.rainNow = rainNow; res.word = word;   // לציור המשבצת "עכשיו"
 
     if (rainNow) {
       var firstDry = wet.indexOf(false);
@@ -619,14 +651,15 @@
       });
     }
     if (res.kind !== 'go') {
-      var all = data.slots.slice(idx);
-      for (var i = 1; i + need < all.length; i++) {
-        if (all.slice(i, i + need + 1).every(function(x){ return x.mm !== null && x.mm < WET_MM; })) {
+      // החלון היבש הראשון באורך הטיול: משבצות של 10 דקות, כך שגם הפסקה של רבע שעה בגשם נמצאת
+      var all = data.grid.slice(idx);
+      for (var i = 1; i + need <= all.length; i++) {
+        if (all.slice(i, i + need).every(function(x){ return x.mm !== null && x.mm < WET_MM; })) {
           res.leaveAt = all[i].start; break;
         }
       }
       // עד מתי יש נתונים: החיפוש של leaveAt סורק את כל התחזית (כ-3 שעות), לא רק את מה שמוצג
-      res.dataEnd = all.length ? all[all.length - 1].start + 15 * 60000 : now;
+      res.dataEnd = all.length ? all[all.length - 1].start + SLOT : now;
       res.noWindow = !res.leaveAt;
       var none = 'לא נמצא חלון יבש לטיול של ' + walk + ' דק׳ עד ' + fmtTime(res.dataEnd);
     }
@@ -800,17 +833,29 @@
 
     var tl = $('timeline');
     tl.innerHTML = '';
-    r.slots.forEach(function(s, i){
-      var lv = r.level[i] || 0;
-      var col = document.createElement('div'); col.className = 'slot' + (r.inWalk[i] ? ' walk' : '');
+    // שעה = 6 משבצות של 10 דקות. שעתיים = 6 משבצות של 20 דקות (כל אחת מאחדת שתיים), כדי שיישארו קריאות
+    var per = settings.hours === 2 ? 2 : 1, bins = [];
+    for (var k = 0; k < r.slots.length; k += per) {
+      var ix = []; for (var j = k; j < Math.min(k + per, r.slots.length); j++) ix.push(j);
+      var lvs = ix.map(function(j){ return r.level[j]; });
+      bins.push({ start: r.slots[k].start, end: r.slots[ix[ix.length - 1]].start + SLOT,
+        level: lvs.some(function(x){ return x === null; }) ? null : Math.max.apply(null, lvs),
+        inWalk: ix.some(function(j){ return r.inWalk[j]; }),
+        radar: ix.every(function(j){ return r.slots[j].src === 'radar'; }) });
+    }
+    bins.forEach(function(s, i){
+      var lv = s.level || 0;
+      var col = document.createElement('div'); col.className = 'slot' + (s.inWalk ? ' walk' : '');
       var when = i === 0 ? 'עכשיו' : fmtTime(s.start);
       col.setAttribute('role', 'listitem');
-      var sp = i === 0 && r.split0;
+      // "עכשיו" כשהגשם מתחיל בתוך המשבצת ולא ממש עכשיו: חצי יבש, חצי רטוב
+      var left = (s.end - Date.now()) / 60000, sp = null;
+      if (i === 0 && lv && !r.rainNow && r.minsWet > 2 && r.minsWet < left) sp = { dry: r.minsWet, total: left, word: r.word };
       col.setAttribute('aria-label', sp
-        ? 'עכשיו: יבש, ' + sp.word + ' בעוד כ-' + sp.dry + ' דקות' + (r.inWalk[i] ? ', בזמן הטיול' : '')
-        : when + ', ' + (r.level[i] === null ? 'אין נתון' : lv ? RAIN_WORD[lv] : 'יבש') + (r.inWalk[i] ? ', בזמן הטיול' : ''));
+        ? 'עכשיו: יבש, ' + sp.word + ' בעוד כ-' + sp.dry + ' דקות' + (s.inWalk ? ', בזמן הטיול' : '')
+        : when + ', ' + (s.level === null ? 'אין נתון' : lv ? RAIN_WORD[lv] : 'יבש') + (s.inWalk ? ', בזמן הטיול' : ''));
       var box = document.createElement('div'); box.setAttribute('aria-hidden', 'true');
-      box.className = 'drop' + (!lastData.demo && s.src !== 'radar' ? ' fc' : '') + (sp ? ' split' : '');   // מקווקו = תחזית
+      box.className = 'drop' + (!lastData.demo && !s.radar ? ' fc' : '') + (sp ? ' split' : '');   // מקווקו = תחזית
       // ככל שרחוק יותר, פחות ודאי: דוהה בהדרגה עד 40% אחרי שעתיים
       var ahead = Math.max(0, (s.start - Date.now()) / 60000);
       box.style.opacity = Math.max(0.4, 1 - ahead / 200).toFixed(2);
@@ -826,7 +871,7 @@
       }
       // טיפה אחת = טפטוף, שתיים = גשם, שלוש = גשם חזק
       var icon = document.createElement('b');
-      icon.textContent = r.level[i] === null ? '?' : lv ? '💧💧💧'.slice(0, lv * 2) : '🐾';
+      icon.textContent = s.level === null ? '?' : lv ? '💧💧💧'.slice(0, lv * 2) : '🐾';
       if (lv > 1) icon.className = 'n' + lv;
       if (!sp) box.appendChild(icon);
       var lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.setAttribute('aria-hidden', 'true');
@@ -834,7 +879,7 @@
       col.appendChild(box); col.appendChild(lbl); tl.appendChild(col);
     });
     var radarEnd = 0;
-    r.slots.forEach(function(s){ if (s.src === 'radar') radarEnd = s.start + 15 * 60000; });
+    r.slots.forEach(function(s){ if (s.src === 'radar') radarEnd = s.start + SLOT; });
     // רק מה שלא מובן מאליו: המסגרות. הטיפות מוסברות בתוויות הנגישות של כל משבצת
     var frames = ['מסגרת = הטיול'];
     if (!lastData.demo) frames.push(radarEnd ? 'מקווקו = תחזית' : 'הכול לפי תחזית');
