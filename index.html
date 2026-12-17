@@ -55,11 +55,8 @@
   body{padding-left:max(16px,env(safe-area-inset-left))!important;padding-right:max(16px,env(safe-area-inset-right))!important}
   .status.stale{opacity:.45}                            /* תשובה ישנה בזמן רענון אחרי חזרה לאפליקציה */
   .retry{display:block;margin:12px auto 0;background:#fff;color:var(--ink);border:0;border-radius:14px;min-height:48px;padding:10px 28px;font-weight:700;font-size:17px}
-  .walks{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;flex:1}
-  #legend{text-align:center;font-size:12px;margin-top:10px;line-height:1.6}
+  .walks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;flex:1}
   /* שורה אחת ממורכזת: מה המסגרות אומרות */
-  #legend .lrow{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}
-  #legend span{white-space:nowrap}
   .walks .chip{padding:8px 0;min-width:0}
   .quick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   /* כותרת לכפתורים, כדי שלא ייראו כמו טווח התחזית. לקוראי מסך יש כבר aria-label לקבוצה */
@@ -204,23 +201,21 @@
       <div class="answer" id="answer">בודק...</div>
       <div class="detail" id="detail"></div>
     </div>
-    <div class="src" id="src"></div>
+    <div class="src" id="src" hidden></div>
     <button class="retry" id="retry" hidden>ננסה שוב</button>
     <button class="pill more" id="more2" hidden>הצג שעתיים</button>
   </section>
   <section class="card" id="tlcard">
     <h2><span id="tlTitle">השעה הקרובה</span><span id="wx" class="wx"></span></h2>
     <div class="timeline" id="timeline" role="list"></div>
-    <div class="legend" id="legend"></div>
   </section>
-  <!-- אורך הטיול במסך הראשי: נשמר בנפרד לבוקר, צהריים, ערב ולילה -->
+  <!-- אורך הטיול במסך הראשי: אחד לכל היום -->
   <div class="quick">
     <div class="qlabel" aria-hidden="true">אורך הטיול (דקות)</div>
-    <div class="walks" role="group" id="walkGroup" aria-label="אורך הטיול בדקות"><button class="chip" data-walk="5">5′</button><button class="chip" data-walk="10">10′</button><button class="chip" data-walk="15">15′</button><button class="chip" data-walk="20">20′</button><button class="chip" data-walk="30">30′</button><button class="chip" data-walk="45">45′</button></div>
+    <div class="walks" role="group" id="walkGroup" aria-label="אורך הטיול בדקות"><button class="chip" data-walk="5">5′</button><button class="chip" data-walk="10">10′</button><button class="chip" data-walk="15">15′</button><button class="chip" data-walk="20">20′</button><button class="chip" data-walk="30">30′</button></div>
     <button class="pill gear" id="gear" aria-expanded="false" aria-controls="panel" aria-label="הגדרות">⚙️</button>
   </div>
   <div class="card" id="panel" hidden>
-    <div class="legend" id="walkNote" style="margin:0 0 12px"></div>
     <div class="row" role="group" aria-label="טווח תחזית"><span class="name">טווח תחזית</span>
       <button class="chip" data-hours="1">שעה</button><button class="chip" data-hours="2">שעתיים</button></div>
     <div class="row" style="margin-bottom:8px"><span class="name">הכלב שלי</span></div>
@@ -240,13 +235,9 @@
   var REFRESH_MS = 5 * 60 * 1000;
 
   // אורך הטיול נשמר לכל חלק ביום בנפרד: בוקר קצר, ערב ארוך, לילה פיפי
-  var settings = { walks: { morning: 15, day: 30, evening: 30, night: 10 }, hours: 1 };
-  var PERIOD_NAME = { morning: 'בוקר', day: 'צהריים', evening: 'ערב', night: 'לילה' };
-  function period(){
-    var h = new Date().getHours();
-    return h >= 5 && h < 11 ? 'morning' : h < 17 && h >= 11 ? 'day' : h >= 17 && h < 22 ? 'evening' : 'night';
-  }
-  function walkMin(){ return settings.walks[period()]; }
+  var settings = { walk: 15, hours: 1 };
+  var WALKS = [5, 10, 15, 20, 30];
+  function walkMin(){ return settings.walk; }
   // כל טיפה נחשבת: מעל 0.2 מ״מ לשעה זה רטוב. העוצמה מוצגת בטיפות במקום הגדרת רגישות.
   var WET_MM = 0.05;                        // מ״מ ל-15 דקות (=0.2 מ״מ לשעה). גם משבצות 10 הדקות נמדדות ביחידות האלה
   function rainLevel(mm){                   // 0 יבש, 1 טפטוף (<1 מ״מ/ש), 2 גשם (<4), 3 גשם חזק
@@ -255,15 +246,15 @@
   var RAIN_WORD = ['', 'טפטוף', 'גשם', 'גשם חזק'];
   try {
     var saved = JSON.parse(localStorage.getItem('dograin') || '{}');
-    if (saved.walks) for (var p in settings.walks) { if (saved.walks[p]) settings.walks[p] = saved.walks[p]; }
-    else if (saved.walk) for (var q in settings.walks) settings.walks[q] = saved.walk;   // גרסה קודמת: אורך אחד לכל היום
+    // אורך אחד לכל היום. מגרסה קודמת (אורך לכל חלק ביום): לוקחים את הארוך שבהם. 45 כבר לא קיים: 30
+    var w0 = saved.walk || (saved.walks ? Math.max.apply(null, Object.keys(saved.walks).map(function(k){ return +saved.walks[k] || 0; })) : 0);
+    if (w0) settings.walk = WALKS.filter(function(w){ return w <= w0; }).pop() || 5;
     var seenBefore = !!localStorage.getItem('dograin');
     if (saved.hours === 1 || saved.hours === 2) settings.hours = saved.hours;
     if (saved.breed) settings.breed = saved.breed;
   } catch(e){}
   function saveSettings(){ try { localStorage.setItem('dograin', JSON.stringify(settings)); } catch(e){} }
   function slotCount(){ return settings.hours * 6; }            // 6 x 10 דקות לכל שעה
-  function rangeText(){ return settings.hours === 2 ? 'שעתיים' : 'שעה'; }
 
   var $ = function(id){ return document.getElementById(id); };
   var lastData = null;
@@ -547,6 +538,7 @@
         if (vals.some(function(x){ return x === null; })) return;
         var mm = Math.max.apply(null, vals) / 4;         // מ״מ לשעה -> אותן יחידות כמו התחזית
         if (!radar.v && !over && g.mm !== null && g.mm > mm) return;   // המודל רטוב יותר: נשאר המודל
+        if (!radar.v && !radar.alive && mm === 0) return;   // מכ״ם שלא רואה כלום בכלל לא "מאשר" כלום: נשאר לפי התחזית
         g.mm = mm; g.src = 'radar'; used++;
         g.sub = pts.map(function(p, k){ return { t: p, mm: vals[k] / 4 }; });
       });
@@ -665,20 +657,18 @@
       var firstDry = wet.indexOf(false);
       res.kind = 'rain';
       res.answer = level[0] === 1 ? 'מטפטף עכשיו' : 'יורד גשם עכשיו';
-      res.detail = firstDry === -1
-        ? 'צפוי להמשיך לפחות ' + rangeText()
-        : 'צפוי להיפסק ' + inMins(minsTo(firstDry));
+      res.detail = '';                                 // ממולא למטה: מתי אפשר לצאת
     } else if (minsWet >= walk) {
       res.kind = 'go';
       res.answer = 'אפשר לצאת';
       res.detail = firstWet === -1
         ? (res.maybe.some(Boolean) ? 'יבש לפי המכ״ם. אחר כך אולי טפטוף, לפי התחזית'
            : 'לא צפוי גשם ב' + (settings.hours === 2 ? 'שעתיים הקרובות' : 'שעה הקרובה'))
-        : 'יבש לאורך ' + walk + ' דקות. ' + word + ' צפוי ' + inMins(minsWet);
-      // גשם בסביבה שהמכ״ם רואה, גם אם הוא לא בדרך אלינו: ממטרים מהים משנים כיוון
+        : word + ' ' + inMins(minsWet);
+      // גשם בסביבה שהמכ״ם רואה: רק כשהוא מתקרב אלינו. גשם שזז הצידה רק מבלבל את התשובה
       var near = data.radar && data.radar.near;
-      if (near && (firstWet === -1 || minsWet > walk + 10)) {
-        res.detail += '\n☁️ יש גשם כ-' + near.km + ' ק״מ ' + near.from + (near.coming ? ', ומתקרב' : '');
+      if (near && near.coming && (firstWet === -1 || minsWet > walk + 10)) {
+        res.detail += '\n☁️ יש גשם כ-' + near.km + ' ק״מ ' + near.from + ', ומתקרב';
       }
     } else {
       res.kind = 'wait';
@@ -698,19 +688,18 @@
       // עד מתי יש נתונים: החיפוש של leaveAt סורק את כל התחזית (כ-3 שעות), לא רק את מה שמוצג
       res.dataEnd = all.length ? all[all.length - 1].start + SLOT : now;
       res.noWindow = !res.leaveAt;
-      var none = 'לא נמצא חלון יבש לטיול של ' + walk + ' דק׳ עד ' + fmtTime(res.dataEnd);
+      var none = 'אין חלון יבש עד ' + fmtTime(res.dataEnd);
+      var leave = res.leaveAt ? 'אפשר לצאת ב-' + fmtTime(res.leaveAt) : none;
     }
-    if (res.kind === 'rain') {
-      res.detail += '\n' + (res.leaveAt ? 'אפשר לצאת ב-' + fmtTime(res.leaveAt) : none);
-    }
+    // שורה אחת, עם השעה שאפשר לפעול לפיה. את ה"למה" מראה ציר הזמן
+    if (res.kind === 'rain') res.detail = leave;
     if (res.kind === 'wait') {
-      var why = word + ' צפוי ' + inMins(minsWet);
       if (res.shorter) {
         res.answer = 'רק סיבוב קצר';
-        res.detail = 'עכשיו: עד ' + res.shorter + ' דקות' + (res.leaveAt ? ' · טיול מלא מ-' + fmtTime(res.leaveAt) : '') + '\n' + why;
+        res.detail = 'עכשיו עד ' + res.shorter + ' דק׳ · ' + (res.leaveAt ? 'טיול מלא ב-' + fmtTime(res.leaveAt) : none);
       } else {
         res.answer = 'כדאי לחכות';
-        res.detail = why + (res.leaveAt ? '. אפשר לצאת ב-' + fmtTime(res.leaveAt) : '\n' + none);
+        res.detail = leave + ' · ' + word + ' ' + (minsWet <= 1 ? 'עוד רגע' : 'בעוד ' + minsWet + ' דק׳');
       }
     }
     return res;
@@ -842,10 +831,6 @@
       b.setAttribute('aria-pressed', String(Number(b.dataset.hours) === settings.hours));
     });
     $('tlTitle').textContent = settings.hours === 2 ? 'השעתיים הקרובות' : 'השעה הקרובה';
-    var p = period(), w = settings.walks;
-    $('walkGroup').setAttribute('aria-label', 'אורך הטיול ב' + PERIOD_NAME[p] + ', בדקות');
-    $('walkNote').textContent = 'אורך הטיול נשמר לכל חלק ביום: בוקר ' + w.morning + ' · צהריים ' + w.day +
-      ' · ערב ' + w.evening + ' · לילה ' + w.night + ' דק׳. עכשיו: ' + PERIOD_NAME[p] + '.';
   }
   // הטמפרטורה בחוץ עכשיו, ואיך היא מרגישה (כולל רוח ולחות) כשיש הבדל
   function tempText(temp){
@@ -854,17 +839,14 @@
     var deg = function(n){ return '<bdi dir="ltr">' + n + '°</bdi>'; };   // שהמעלות יופיעו אחרי המספר
     return '<span aria-hidden="true">🌡️</span> ' + deg(t) + (f !== t ? ' · מרגיש ' + deg(f) : '');
   }
-  // מאיפה התשובה: מכ״ם (ומתי) או תחזית בלבד
+  // מאיפה התשובה, בקצרה: מכ״ם או תחזית. מוצג יחד עם שעת העדכון בשורה אחת למטה
+  var srcTag = '';
   function sourceText(r, d){
     if (d.demo) return '';
     var s = r.slots[r.decider];
-    if (s && s.src === 'radar' && d.radar) {
-      var age = Math.max(0, Math.round((Date.now() - d.radar.time) / 60000));
-      if (d.over && !r.wet.some(Boolean)) return '📡 לפי המכ״ם. התחזית צפתה גשם, אבל במכ״ם יבש';
-      return '📡 לפי המכ״ם' + (age >= 2 ? ' מלפני ' + age + ' דק׳' : ' מעכשיו');
-    }
-    return '📈 לפי תחזית בלבד, פחות מדויק לממטרים מקומיים';
+    return s && s.src === 'radar' && d.radar ? '📡 לפי המכ״ם' : '📈 לפי תחזית בלבד';
   }
+  function setMeta(t){ $('meta').textContent = srcTag ? srcTag + ' · ' + t : t; }
   // צבע שורת הסטטוס של האייפון לפי המצב
   function setTheme(){
     $('themeColor').setAttribute('content', getComputedStyle(document.body).getPropertyValue('--sky1').trim() || '#334155');
@@ -877,7 +859,7 @@
     $('answer').textContent = 'אין נתונים כרגע';
     $('detail').textContent = offline ? 'אין חיבור לאינטרנט. כשהחיבור יחזור ננסה שוב'
       : (msg || 'לא הצלחתי לקבל תחזית. אפשר לנסות שוב, או להציץ במכ״ם');
-    $('src').textContent = '';
+    srcTag = '';
     $('retry').hidden = false;
     $('more2').hidden = true;
     $('tlcard').hidden = true;
@@ -897,7 +879,7 @@
     showDog(r.kind);
     $('answer').textContent = r.answer;
     $('detail').textContent = r.detail;
-    $('src').textContent = sourceText(r, lastData);
+    srcTag = sourceText(r, lastData);              // מוצג בשורת "עודכן" שלמטה
     $('wx').innerHTML = tempText(lastData.temp);          // מספרים בלבד, לא טקסט מבחוץ
     $('demo').textContent = 'תצוגה מקדימה: נתוני דוגמה, לא תחזית אמיתית.';
     $('demo').className = 'demo' + (lastData.demo ? ' on' : '');
@@ -952,19 +934,8 @@
       lbl.textContent = when;
       col.appendChild(box); col.appendChild(lbl); tl.appendChild(col);
     });
-    var radarEnd = 0;
-    r.slots.forEach(function(s){ if (s.src === 'radar') radarEnd = s.start + SLOT; });
-    // רק מה שלא מובן מאליו: המסגרות. הטיפות מוסברות בתוויות הנגישות של כל משבצת
-    var frames = ['מסגרת = הטיול'];
-    if (!lastData.demo) frames.push(radarEnd ? 'מקווקו = תחזית' : 'הכול לפי תחזית');
-    $('legend').innerHTML = '<div class="lrow">' + frames.map(function(x){ return '<span>' + x + '</span>'; }).join('') + '</div>';
   }
 
-  function radarLine(d){
-    if (d.demo) return '';
-    if (d.radarFailed || !d.radar || !d.radar.used) return ' · בלי מכ״ם כרגע, לפי תחזית בלבד';
-    return d.radar.speed ? ' · הגשם באזור נע ' + d.radar.dir + ' כ-' + d.radar.speed + ' קמ״ש' : '';
-  }
   var okAt = 0, seq = 0;
   // התחזית האחרונה נשמרת בטלפון: באינטרנט חלש מציגים אותה (מסומנת) במקום "אין נתונים"
   var CACHE_KEY = 'dograin-last', CACHE_MAX = 3 * 3600000;
@@ -981,10 +952,14 @@
     return null;
   }
   function showOld(){
+    // המכ״ם נכון רק לרגע שבו נמדד. נתונים ישנים מ-20 דקות חוזרים להיות לפי התחזית בלבד
+    if (lastData && !lastData.demo && lastData.slots && Date.now() - okAt > 20 * 60000) {
+      lastData.grid = buildGrid(lastData.slots, null).grid; lastData.over = false; lastData.radar = null;
+    }
     render();
     if (!lastData) return;
     $('status').classList.add('stale');
-    $('meta').textContent = 'מעודכן ל-' + fmtTime(okAt) + ', ייתכן שהשתנה';
+    setMeta('מעודכן ל-' + fmtTime(okAt) + ', ייתכן שהשתנה');
   }
   function load(){
     $('meta').textContent = 'מרענן...';
@@ -996,7 +971,7 @@
       lastData = d; okAt = Date.now();
       saveCache(d);
       render();
-      $('meta').textContent = 'עודכן ב-' + fmtTime(okAt) + radarLine(d);
+      setMeta('עודכן ב-' + fmtTime(okAt));
     }).catch(function(){
       if (mine !== seq) return;
       if (!lastData && !DEMO) {                       // פתיחה ראשונה בלי רשת: אולי יש תחזית שמורה
@@ -1006,7 +981,7 @@
       // נתונים ישנים (עד 3 שעות) עדיפים על כלום, אבל מסומנים ומעומעמים
       if (lastData && Date.now() - okAt < CACHE_MAX) {
         showOld();
-        if (lastData && $('meta').textContent.indexOf('מעודכן') === 0) $('meta').textContent += ' · הרענון נכשל';
+        if (lastData && $('meta').textContent.indexOf('מעודכן') !== -1) $('meta').textContent += ' · הרענון נכשל';
       } else {
         lastData = null; renderUnknown(); $('meta').textContent = 'הרענון נכשל';
       }
@@ -1146,7 +1121,7 @@
     if (navigator.vibrate) navigator.vibrate(30);
   });
   document.querySelectorAll('[data-walk]').forEach(function(b){
-    b.addEventListener('click', function(){ settings.walks[period()] = Number(b.dataset.walk); saveSettings(); render(); });
+    b.addEventListener('click', function(){ settings.walk = Number(b.dataset.walk); saveSettings(); render(); });
   });
   $('more2').addEventListener('click', function(){ settings.hours = 2; saveSettings(); render(); });
   $('retry').addEventListener('click', function(){ $('answer').textContent = 'בודק...'; $('detail').textContent = ''; load(); });
