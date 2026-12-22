@@ -651,6 +651,13 @@
     var word = firstWet === -1 ? '' : RAIN_WORD[level[firstWet]];
     res.decider = firstWet !== -1 && firstWet < slots.length ? firstWet : 0;
     res.minsWet = minsWet; res.rainNow = rainNow; res.word = word;   // לציור המשבצת "עכשיו"
+    // בישראל התחזית של "רבע שעה" היא בעצם הערך השעתי מחולק לארבע (נבדק מול ערכי השעה).
+    // לכן כשרק התחזית אומרת מתי הגשם מגיע, אומרים שעה עגולה "בערך" ולא "בעוד 7 דקות". המכ״ם כן מדויק לדקות
+    var fcWet = firstWet !== -1 && slots[firstWet].src !== 'radar' && slots[firstWet].start > now;
+    function wetWhen(short){
+      if (fcWet) return word + ' מ-' + fmtTime(slots[firstWet].start) + ' בערך';
+      return word + ' ' + (short ? (minsWet <= 1 ? 'עוד רגע' : 'בעוד ' + minsWet + ' דק׳') : inMins(minsWet));
+    }
 
     if (rainNow) {
       var firstDry = wet.indexOf(false);
@@ -663,7 +670,7 @@
       res.detail = firstWet === -1
         ? (res.maybe.some(Boolean) ? 'יבש לפי המכ״ם. אחר כך אולי טפטוף, לפי התחזית'
            : 'לא צפוי גשם ב' + (settings.hours === 2 ? 'שעתיים הקרובות' : 'שעה הקרובה'))
-        : word + ' ' + inMins(minsWet);
+        : wetWhen(false);
       // גשם בסביבה שהמכ״ם רואה: רק כשהוא מתקרב אלינו. גשם שזז הצידה רק מבלבל את התשובה
       var near = data.radar && data.radar.near;
       if (near && near.coming && (firstWet === -1 || minsWet > walk + 10)) {
@@ -698,7 +705,7 @@
         res.detail = 'עכשיו עד ' + res.shorter + ' דק׳ · ' + (res.leaveAt ? 'טיול מלא ב-' + fmtTime(res.leaveAt) : none);
       } else {
         res.answer = 'כדאי לחכות';
-        res.detail = leave + ' · ' + word + ' ' + (minsWet <= 1 ? 'עוד רגע' : 'בעוד ' + minsWet + ' דק׳');
+        res.detail = leave + ' · ' + wetWhen(true);
       }
     }
     return res;
