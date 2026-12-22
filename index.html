@@ -137,6 +137,9 @@
   .chip{background:rgba(255,255,255,.18);border:0;border-radius:999px;min-height:44px;padding:8px 14px}
   .chip[aria-pressed="true"]{background:#fff;color:var(--ink);font-weight:700}
   .breeds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  #dogStep .breeds{grid-template-columns:repeat(5,1fr);gap:5px}
+  #dogStep .breed{font-size:11px;padding:4px 0}
+  #dogStep .breed svg{width:44px;height:48px}
   .breed{background:rgba(255,255,255,.18);border:0;border-radius:14px;padding:6px 2px;font-size:12px}
   .breed svg{display:block;width:56px;height:62px;margin:0 auto 2px}
   .breed[aria-pressed="true"]{background:#fff;color:var(--ink);font-weight:700}
@@ -187,6 +190,11 @@
     <div class="legend" style="margin:6px 0 12px">שולח ל-Open-Meteo מיקום בקירוב של כ-1 ק״מ.</div>
     <input id="q" type="search" placeholder="או חיפוש לפי שם יישוב" aria-label="חיפוש יישוב" autocomplete="off">
     <div id="results"></div>
+  </div>
+  <div class="card" id="dogStep" hidden>
+    <h2 class="welcome">ואיזה כלב יש לך?</h2>
+    <div class="legend" id="homeTip" style="margin:-4px 0 10px" hidden>טיפ: כדי שזה ייפתח כמו אפליקציה, לוחצים בספארי על שיתוף <span aria-hidden="true">⬆️</span> ואז "הוסף למסך הבית".</div>
+    <button class="pill" id="dogSkip" style="width:100%">אחר כך</button>
   </div>
   <div class="meta" id="locMsg"></div>
   <div class="demo" id="demo"></div>
@@ -443,7 +451,6 @@
     }
     return m;
   }
-  var DIRS = ['מזרחה', 'לצפון-מזרח', 'צפונה', 'לצפון-מערב', 'מערבה', 'לדרום-מערב', 'דרומה', 'לדרום-מזרח'];
   var FROM = ['ממזרח', 'מצפון-מזרח', 'מצפון', 'מצפון-מערב', 'ממערב', 'מדרום-מערב', 'מדרום', 'מדרום-מזרח'];
   // הגשם הקרוב ביותר בתמונת המכ״ם האחרונה (עד כ-12 ק״מ), גם אם הוא לא בדרך אלינו.
   // ממטרים מהים יכולים לשנות כיוון, אז כדאי לדעת שהם שם.
@@ -479,10 +486,6 @@
         var v = radarMotion(grids, frames.map(function(f){ return f.time * 1000; }));
         var kmPerPx = 40075 * Math.cos(point.lat * Math.PI / 180) / (256 * Math.pow(2, RADAR_Z));
         var info = { time: latest, grid: grids[grids.length - 1], v: v };
-        if (v && (v.dx || v.dy)) {
-          info.speed = Math.round(Math.hypot(v.dx, v.dy) * kmPerPx * 6);
-          info.dir = DIRS[Math.round(((Math.atan2(-v.dy, v.dx) * 180 / Math.PI) + 360) % 360 / 45) % 8];
-        }
         info.near = nearRain(info.grid, v, kmPerPx);
         // לבדיקת התחזית: האם המכ״ם "חי" (רואה גשם איפשהו בחלון), ומה יורד עכשיו עד כ-5 ק״מ מאיתנו
         var W = 2 * RADAR_R + 1, alive = 0, around = 0, rr = Math.round(5 / kmPerPx);
@@ -548,7 +551,7 @@
   function mergeRadar(data, radar){
     var b = buildGrid(data.slots, radar);
     data.grid = b.grid; data.over = b.over;
-    if (radar) data.radar = { time: radar.time, used: b.used, speed: radar.speed, dir: radar.dir, near: radar.near };
+    if (radar) data.radar = { time: radar.time, used: b.used, near: radar.near };
     return data;
   }
 
@@ -616,7 +619,6 @@
   // ---- לוגיקה ----
   function analyze(data){
     var now = Date.now();
-    if (!data.grid) data.grid = buildGrid(data.slots, null).grid;   // נתונים שמורים מגרסה קודמת
     var idx = 0;
     data.grid.forEach(function(s, i){ if (s.start <= now) idx = i; });
     var slots = data.grid.slice(idx, idx + slotCount());
@@ -725,8 +727,6 @@
     chihuahua: { name: "צ׳יוואווה", art: '<ellipse cx="200" cy="414" rx="132" ry="14" fill="#000" opacity=".1"/><g class="tail" style="transform-origin:262px 368px"><path d="M268 370 C356 388 384 296 332 268 C304 256 290 290 314 300 C340 312 326 356 264 342 Z" fill="#E6C394"/></g><ellipse cx="128" cy="352" rx="48" ry="58" fill="#E6C394" transform="rotate(12 128 352)"/><g transform="matrix(-1 0 0 1 400 0)"><ellipse cx="128" cy="352" rx="48" ry="58" fill="#E6C394" transform="rotate(12 128 352)"/></g><path d="M140 222 C118 270 112 350 128 396 L272 396 C288 350 282 270 260 222 Z" fill="#E6C394"/><path d="M164 230 C148 278 168 330 200 352 C232 330 252 278 236 230 Z" fill="#FBF1E2"/><path d="M118 320 C146 322 164 350 156 390" fill="none" stroke="#3B2A22" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".16"/><g transform="matrix(-1 0 0 1 400 0)"><path d="M118 320 C146 322 164 350 156 390" fill="none" stroke="#3B2A22" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".16"/></g><path d="M262 224 C282 270 290 345 272 396 L244 396 C264 340 262 280 236 232 Z" fill="#5A3418" opacity=".09"/><path d="M180 268 L188 282 L194 272 M206 286 L213 297 L220 283" fill="none" stroke="#3B2A22" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/><ellipse cx="112" cy="400" rx="30" ry="15" fill="#FBF1E2"/><g transform="matrix(-1 0 0 1 400 0)"><ellipse cx="112" cy="400" rx="30" ry="15" fill="#FBF1E2"/></g><ellipse cx="200" cy="250" rx="62" ry="18" fill="#000" opacity=".09"/><path d="M150 300 C146 340 150 372 150 398 L190 398 C190 370 192 332 190 300" fill="none" stroke="#000" stroke-width="7" opacity=".1" stroke-linecap="round"/><g transform="matrix(-1 0 0 1 400 0)"><path d="M150 300 C146 340 150 372 150 398 L190 398 C190 370 192 332 190 300" fill="none" stroke="#000" stroke-width="7" opacity=".1" stroke-linecap="round"/></g><path d="M150 300 C146 340 150 372 150 398 L190 398 C190 370 192 332 190 300 Z" fill="#E6C394"/><ellipse cx="169" cy="400" rx="27" ry="16" fill="#FBF1E2"/><path d="M161 399 L161 412 M177 399 L177 412" fill="none" stroke="#3B2A22" stroke-width="3" stroke-linecap="round" opacity=".45"/><g transform="matrix(-1 0 0 1 400 0)"><path d="M150 300 C146 340 150 372 150 398 L190 398 C190 370 192 332 190 300 Z" fill="#E6C394"/><ellipse cx="169" cy="400" rx="27" ry="16" fill="#FBF1E2"/><path d="M161 399 L161 412 M177 399 L177 412" fill="none" stroke="#3B2A22" stroke-width="3" stroke-linecap="round" opacity=".45"/></g><path d="M98 403 L98 413 M112 405 L112 415" fill="none" stroke="#3B2A22" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".35"/><g transform="matrix(-1 0 0 1 400 0)"><path d="M98 403 L98 413 M112 405 L112 415" fill="none" stroke="#3B2A22" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".35"/></g><path d="M146 244 Q200 274 254 244 L256 262 Q200 296 144 262 Z" fill="#2F9E8F"/><path d="M150 258 Q200 286 250 258" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="3 7" stroke-linecap="round" opacity=".7"/><ellipse cx="200" cy="292" rx="17" ry="17" fill="#F2B632"/><ellipse cx="200" cy="297" rx="7" ry="5.5" fill="#9A6A10"/><ellipse cx="191" cy="289" rx="2.8" ry="3.4" fill="#9A6A10"/><ellipse cx="197" cy="284" rx="2.8" ry="3.4" fill="#9A6A10"/><ellipse cx="204" cy="284" rx="2.8" ry="3.4" fill="#9A6A10"/><ellipse cx="210" cy="289" rx="2.8" ry="3.4" fill="#9A6A10"/><ellipse cx="200" cy="170" rx="92" ry="84" fill="#E6C394"/><ellipse cx="200" cy="212" rx="46" ry="34" fill="#FBF1E2"/><ellipse cx="166" cy="118" rx="30" ry="14" fill="#FFFFFF" transform="rotate(-28 166 118)" opacity=".16"/><ellipse cx="133" cy="204" rx="13" ry="8" fill="#F0807A" opacity=".3"/><g transform="matrix(-1 0 0 1 400 0)"><ellipse cx="133" cy="204" rx="13" ry="8" fill="#F0807A" opacity=".3"/></g><path d="M150 143 Q163 134 176 141" fill="none" stroke="#B98B5A" stroke-width="5" stroke-linecap="round" opacity=".75"/><g transform="matrix(-1 0 0 1 400 0)"><path d="M150 143 Q163 134 176 141" fill="none" stroke="#B98B5A" stroke-width="5" stroke-linecap="round" opacity=".75"/></g><ellipse cx="164" cy="166" rx="15" ry="16" fill="#FFFFFF" opacity=".35"/><ellipse cx="164" cy="167" rx="14.399999999999999" ry="15.6" fill="#2A1C16"/><ellipse cx="168" cy="162" rx="4" ry="4" fill="#FFFFFF"/><g transform="matrix(-1 0 0 1 400 0)"><ellipse cx="164" cy="166" rx="15" ry="16" fill="#FFFFFF" opacity=".35"/><ellipse cx="164" cy="167" rx="14.399999999999999" ry="15.6" fill="#2A1C16"/><ellipse cx="168" cy="162" rx="4" ry="4" fill="#FFFFFF"/></g><ellipse cx="170" cy="208" rx="2.2" ry="2.2" fill="#3B2A22" opacity=".45"/><ellipse cx="166" cy="218" rx="2.2" ry="2.2" fill="#3B2A22" opacity=".45"/><ellipse cx="176" cy="219" rx="2.2" ry="2.2" fill="#3B2A22" opacity=".45"/><g transform="matrix(-1 0 0 1 400 0)"><ellipse cx="170" cy="208" rx="2.2" ry="2.2" fill="#3B2A22" opacity=".45"/><ellipse cx="166" cy="218" rx="2.2" ry="2.2" fill="#3B2A22" opacity=".45"/><ellipse cx="176" cy="219" rx="2.2" ry="2.2" fill="#3B2A22" opacity=".45"/></g><path class="tg" d="M186 224 C186 250 214 250 214 224 Z" fill="#F08080"/><path class="tg" d="M200 228 L200 238" fill="none" stroke="#D96868" stroke-width="2.5" stroke-linecap="round"/><path d="M182 196 C182 186 218 186 218 196 C218 205 207 213 200 213 C193 213 182 205 182 196 Z" fill="#2A1C16"/><ellipse cx="192" cy="194" rx="5" ry="2.5" fill="#FFFFFF" opacity=".45"/><path class="sm" d="M200 212 L200 223 M178 219 Q188 232 200 223 Q212 232 222 219" fill="none" stroke="#3B2A22" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><g class="ear" style="transform-origin:150px 122px"><path d="M114 148 C80 104 70 46 88 14 C132 28 178 66 188 106 Z" fill="#D9B07C"/><path d="M124 128 C100 96 92 62 100 40 C134 54 160 80 168 108 Z" fill="#E9A9A0"/></g><g transform="matrix(-1 0 0 1 400 0)"><g class="ear" style="transform-origin:150px 122px"><path d="M114 148 C80 104 70 46 88 14 C132 28 178 66 188 106 Z" fill="#D9B07C"/><path d="M124 128 C100 96 92 62 100 40 C134 54 160 80 168 108 Z" fill="#E9A9A0"/></g></g>' }
   };
   // גזעים מהגרסה הקודמת
-  var OLD_BREED = { mix:'mixed', lab:'labrador', shepherd:'german_shepherd', collie:'border_collie', frenchie:'french_bulldog', dachs:'dachshund' };
-  if (OLD_BREED[settings.breed]) { settings.breed = OLD_BREED[settings.breed]; saveSettings(); }
   if (!BREEDS[settings.breed]) settings.breed = 'mixed';
   var PHOTO_KEY = 'dograin-photo';
   var photo = null;
@@ -880,7 +880,7 @@
     $('wx').innerHTML = tempText(lastData.temp);          // מספרים בלבד, לא טקסט מבחוץ
     $('demo').textContent = 'תצוגה מקדימה: נתוני דוגמה, לא תחזית אמיתית.';
     $('demo').className = 'demo' + (lastData.demo ? ' on' : '');
-    $('tlcard').hidden = false;
+    $('tlcard').hidden = dogStep;   // בשלב בחירת הכלב רק הכלבים על המסך
     setTheme();
 
     var tl = $('timeline');
@@ -985,16 +985,23 @@
       b.setAttribute('aria-pressed', String(!photo && b.dataset.breed === settings.breed));
     });
   }
-  Object.keys(BREEDS).forEach(function(key){
+  // 18 ציורי הכלבים לבחירה נבנים רק כשצריך אותם (הגדרות או פתיחה ראשונה), לא בכל פתיחה של האפליקציה
+  var breedsBuilt = false;
+  function buildBreeds(){
+    if (breedsBuilt) return; breedsBuilt = true;
+    Object.keys(BREEDS).forEach(function(key){
     var b = document.createElement('button'); b.className = 'breed'; b.dataset.breed = key;
     b.innerHTML = '<svg viewBox="0 0 400 440" aria-hidden="true">' + BREEDS[key].art + '</svg>' + BREEDS[key].name;
     b.addEventListener('click', function(){
       settings.breed = key; saveSettings();
       photo = null; try { localStorage.removeItem(PHOTO_KEY); } catch(e){}
       redrawDog();
+      if (dogStep) endDogStep();
     });
     $('breeds').appendChild(b);
-  });
+    });
+    redrawDog();
+  }
   $('photo').addEventListener('change', function(){
     var file = this.files[0]; this.value = '';
     if (!file) return;
@@ -1038,15 +1045,33 @@
   function endWelcome(){
     welcoming = false;
     $('welcome').hidden = true;
-    $('status').hidden = false; document.querySelector('.quick').hidden = false;
     saveSettings();                                     // מסמן שכבר בחרו
+    startDogStep();
   }
+  // פתיחה ראשונה, שלב שני: איזה כלב. מי שקיבל קישור מחבר רואה את הכלב שלו ולא את הכלב שלנו
+  var dogStep = false;
+  function startDogStep(){
+    dogStep = true; buildBreeds();
+    $('dogStep').insertBefore($('breeds'), $('dogSkip'));
+    var app = document.documentElement.classList.contains('standalone');
+    $('homeTip').hidden = app || !/iPhone|iPad|iPod/.test(navigator.userAgent);
+    $('dogStep').hidden = false;
+  }
+  function endDogStep(){
+    dogStep = false;
+    $('dogStep').hidden = true;
+    $('panel').insertBefore($('breeds'), $('panel').querySelector('.photo'));
+    $('status').hidden = false; document.querySelector('.quick').hidden = false;
+    if (lastData) render();
+  }
+  $('dogSkip').addEventListener('click', endDogStep);
   $('useDefault').addEventListener('click', function(){
     town = null; store('dograin-town', 'null'); useLoc = false; store('dograin-loc', '0');
     openPicker(false); switchPlace('');
   });
   $('gear').addEventListener('click', function(){
     var open = $('panel').hidden;
+    if (open) buildBreeds();
     $('panel').hidden = !open; this.setAttribute('aria-expanded', String(open));
     if (open) $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
